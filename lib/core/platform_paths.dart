@@ -113,6 +113,78 @@ class PlatformPaths {
     return list;
   }
 
+  /// 首页常用位置：按平台给出可访问的常用目录快捷入口
+  static List<FileLocation> quickLocations(
+    String appRoot,
+    List<FileLocation> locations,
+  ) {
+    final list = <FileLocation>[];
+    void add(
+      String id,
+      String name,
+      String path,
+      String kind, {
+      String? description,
+    }) {
+      final norm = p.normalize(path);
+      if (list.any((l) => p.equals(p.normalize(l.path), norm))) return;
+      if (!Directory(norm).existsSync()) return;
+      list.add(FileLocation(
+        id: id,
+        name: name,
+        path: norm,
+        description: description ?? norm,
+        kind: kind,
+      ));
+    }
+
+    if (Platform.isAndroid || Platform.isIOS) {
+      final baseLoc = locations.where(
+        (l) => l.kind == 'files' || l.kind == 'documents',
+      );
+      final base = baseLoc.isEmpty ? null : baseLoc.first;
+      final root = base?.path ?? appRoot;
+      add(
+        'quick-base',
+        base?.name ?? '应用文件',
+        root,
+        base?.kind ?? 'files',
+        description: '可访问的文件目录',
+      );
+      const folders = [
+        ('文档', 'documents'),
+        ('下载', 'downloads'),
+        ('图片', 'pictures'),
+        ('音乐', 'music'),
+      ];
+      for (final (name, kind) in folders) {
+        add('quick-$kind', name, p.join(root, name), kind);
+      }
+      add('quick-data', '应用数据', appRoot, 'data', description: '设置与缓存数据目录');
+      return list;
+    }
+
+    final home = Platform.isWindows
+        ? (Platform.environment['USERPROFILE'] ??
+              Platform.environment['HOME'] ??
+              Directory.current.path)
+        : (Platform.environment['HOME'] ?? Directory.current.path);
+    add('quick-home', '主目录', home, 'home');
+    const folders = [
+      ('desktop', '桌面', 'Desktop'),
+      ('documents', '文档', 'Documents'),
+      ('downloads', '下载', 'Downloads'),
+      ('pictures', '图片', 'Pictures'),
+      ('music', '音乐', 'Music'),
+      ('videos', '视频', 'Videos'),
+    ];
+    for (final (kind, name, dir) in folders) {
+      add('quick-$kind', name, p.join(home, dir), kind);
+    }
+    add('quick-data', '应用数据', appRoot, 'data', description: '设置与缓存数据目录');
+    return list;
+  }
+
   static Future<void> _seedDemoFiles(String root) async {
     final dir = Directory(root);
     await dir.create(recursive: true);

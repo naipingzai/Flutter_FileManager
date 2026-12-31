@@ -12,7 +12,7 @@ core（lib/core）    业务服务：目录枚举、文件操作、解析、转�
 平台层              MethodChannel / ffmpeg / pdftoppm / libmpv 等通过异步接口封装
 ```
 
-- 页面：首页 / 浏览 / 收藏 / 回收站（底部悬浮 dock 四项）+ 设置（浏览页右上角更多菜单进入）。
+- 页面：首页 / 浏览 / 收藏 / 回收站（底部悬浮 dock 四项），启动默认进入首页；设置、任务中心、操作记录、清理工具与最近位置从首页右上角工具组进入。
 - 所有页面 `extendBodyBehindAppBar` 为 `false`，内容从 AppBar 下沿开始排布，顶部不被透明区域遮挡；
   全屏媒体页为唯一 overlay 例外。
 - 所有页面进入时不显示页面名称：顶栏左侧只放返回 / 关闭 / 退出多选等导航按钮，右侧操作区只保留
@@ -75,8 +75,9 @@ core（lib/core）    业务服务：目录枚举、文件操作、解析、转�
 - 二进制文件使用 `HexViewerPage` 十六进制查看，按 64 行分块异步读取、滚动时逐块填充，
   表头与每行按实测等宽字符宽度绘制行 / 列分割横竖线，顶部可切换 ASCII 字符显示；
   文本 / 文档预览的更多菜单提供十六进制查看。
-- 设置页按外观 / 文件列表 / 媒体查看 / 存储 / 关于分组并带分组图标；浏览页将设置、刷新、
-  任务中心、操作记录、清理工具、搜索与最近位置收进右上角更多菜单。
+- 设置页按外观 / 文件列表 / 媒体查看 / 存储 / 关于分组并带分组图标；首页右上角工具组集中
+  显示隐藏文件开关、最近位置、任务中心、操作记录、清理工具与设置，浏览页右上角只保留排序、
+  视图切换、瀑布流、搜索与刷新等浏览操作。
 - 压缩包解压支持 zip / tar / gzip / bzip2 / xz / zstd 各变体（archive 4.x），
   rar / 7z 在桌面端调用系统 7z / unrar；.001/.002 多卷包按前缀自动收集连续分卷
   （点击任一分卷均可），解码与写盘在后台 isolate 执行。
@@ -310,11 +311,9 @@ iOS 无后台保活机制：退后台 / 锁屏后 app 被系统挂起（长操�
   不遮蔽返回入口；只有视频才创建 `VideoController`；WAV 解析文件头并单独处理 PCM 声道，
   原始 PCM 使用用户选择的格式；音频准备 / 切换声道期间内容区居中显示加载圈与格式信息。
 - 播放页监听应用生命周期：hidden / inactive / paused 时记录并暂停，resumed 时恢复播放。
-- 视频渲染兼容：Linux 上 `media_kit_video 2.0.1` 的 H/W EGL 纹理不可用（黑屏/蓝屏），
-  S/W 纹理 `rgb0` 的 alpha 为 0 又会透明白屏；工程通过 `dependency_overrides` 引入
-  `third_party/media_kit_video`（将 S/W 像素 alpha 补为 0xFF，并使用渲染 / 显示双缓冲交换，
-  避免 mpv 写入与 Flutter 读取竞争导致闪屏），Linux 入口关闭 Impeller 使用 Skia，Linux 播放
-  强制 `enableHardwareAcceleration: false` 走 S/W 纹理，其他平台保持 H/W；
+- 视频依赖：播放使用 pub.dev 的 `media_kit` / `media_kit_video` / `media_kit_libs_video`
+  第三方包（Flutter 本身不内置媒体播放能力），不再引入 `third_party` 本地覆盖；
+  Linux 播放保留 `enableHardwareAcceleration: false` 走 S/W 纹理并关闭 Impeller，其他平台用 H/W；
   `Video` 使用 `fill: Colors.transparent`，视频按 `BoxFit.contain` 缩放后留白透出模糊玻璃背景。
 
 ### 9. 后续演进方向

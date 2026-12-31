@@ -19,7 +19,7 @@ class MainPage extends StatefulWidget {
 }
 
 class _MainPageState extends State<MainPage> {
-  Dest _dest = Dest.browse;
+  Dest _dest = Dest.home;
 
   static const _dockHeight = kGlassDockHeight;
   static const _dockBottom = 12.0;
@@ -73,8 +73,8 @@ class _MainPageState extends State<MainPage> {
           browseBackRequest.value++;
           return;
         }
-        if (_dest != Dest.browse) {
-          _go(Dest.browse);
+        if (_dest != Dest.home) {
+          _go(Dest.home);
           return;
         }
         SystemNavigator.pop();

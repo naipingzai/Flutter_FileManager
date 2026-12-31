@@ -72,19 +72,7 @@ class _BrowsePageState extends State<BrowsePage> {
     _stack.add(_state.locations.first.path);
     _scrollCtrlDir = _stack.first;
     _loading = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _load();
-      _createPopup.toggle(
-        context,
-        anchorContext: _createBtnKey.currentContext,
-        panelBuilder: (_) => _CreatePanel(
-          onSelected: (v) {
-            _createPopup.close();
-            _handleCreateAction(v);
-          },
-        ),
-      );
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   @override
@@ -281,14 +269,6 @@ class _BrowsePageState extends State<BrowsePage> {
   List<Widget> _normalActions(BuildContext context, AppSettings settings) {
     final viewMode = _state.viewModeFor(_currentPath);
     return [
-      CompactIconButton(
-        icon: settings.showHidden ? Icons.visibility : Icons.visibility_off,
-        tooltip: settings.showHidden ? '不显示隐藏文件' : '显示隐藏文件',
-        onPressed: () {
-          _state.setShowHidden(!settings.showHidden);
-          _load();
-        },
-      ),
       CompactIconButton(
         key: _sortBtnKey,
         icon: Icons.sort,

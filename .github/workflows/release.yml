@@ -37,10 +37,35 @@ jobs:
           path: FlutterFileManager-ios-unsigned.ipa
           if-no-files-found: error
 
+  android:
+    name: Android (arm64 apk)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
+
+      - name: 整理 arm64 apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk FlutterFileManager-android-arm64.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: FlutterFileManager-android-arm64.apk
+          if-no-files-found: error
+
   release:
     name: 发布 Release
     runs-on: ubuntu-latest
-    needs: [ios]
+    needs: [ios, android]
     permissions:
       contents: write
     steps:

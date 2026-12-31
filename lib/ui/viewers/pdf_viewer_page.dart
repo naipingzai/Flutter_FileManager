@@ -270,13 +270,6 @@ class _PdfPageViewState extends State<_PdfPageView> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(kRadiusMedia),
             border: Border.all(color: scheme.outlineVariant),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: .06),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
           ),
           clipBehavior: Clip.antiAlias,
           child: _loading

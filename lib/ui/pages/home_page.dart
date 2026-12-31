@@ -8,6 +8,7 @@ import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../../core/file_service.dart';
 import '../../core/file_types.dart';
+import '../../core/platform_paths.dart';
 import '../file_tiles.dart';
 import '../page_nav.dart';
 import '../popups/anchored_popup.dart';
@@ -45,9 +46,12 @@ class _HomePageState extends State<HomePage> {
   final _recentPopup = AnchoredPopup();
   final _actionPopup = AnchoredPopup();
   List<FileEntry> _entries = [];
+  List<FileLocation> _quickPlaces = [];
   bool _loading = false;
+  bool _showPlaces = true;
   bool _showImages = true;
   bool _showFiles = true;
+  bool? _lastShowHidden;
   String _error = '';
   int _loadSeq = 0;
 
@@ -58,7 +62,16 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     pageTopNotifier.addListener(_onTopRequest);
     _state.addListener(_onStateChanged);
+    _lastShowHidden = _state.settings.showHidden;
+    _refreshQuickPlaces();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  void _refreshQuickPlaces() {
+    _quickPlaces = PlatformPaths.quickLocations(
+      _state.appDataRoot,
+      _state.locations,
+    );
   }
 
   @override
@@ -72,7 +85,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _onStateChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final showHidden = _state.settings.showHidden;
+    if (showHidden != _lastShowHidden) {
+      _lastShowHidden = showHidden;
+      _load();
+      return;
+    }
+    setState(() {});
   }
 
   void _onTopRequest() {
@@ -99,6 +119,7 @@ class _HomePageState extends State<HomePage> {
           : await _scanRecentsInIsolate(roots, showHidden, _maxItems);
       if (!mounted || seq != _loadSeq) return;
       setState(() {
+        _refreshQuickPlaces();
         _entries = raw.map(FileEntry.fromMap).toList();
         _loading = false;
       });
@@ -284,6 +305,13 @@ class _HomePageState extends State<HomePage> {
       appBar: GlassAppBar(
         actions: [
           CompactIconButton(
+            icon: settings.showHidden
+                ? Icons.visibility
+                : Icons.visibility_off,
+            tooltip: settings.showHidden ? '不显示隐藏文件' : '显示隐藏文件',
+            onPressed: () => _state.setShowHidden(!settings.showHidden),
+          ),
+          CompactIconButton(
             icon: Icons.history,
             tooltip: '最近位置',
             onPressed: _showRecentLocations,
@@ -310,75 +338,119 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: _loading && _entries.isEmpty
-          ? const CenteredLoadingBox(label: '正在扫描最近文件…')
-          : _error.isNotEmpty
-          ? _errorView(context)
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                controller: _bodyScrollCtrl,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  8,
-                  16,
-                  16 + DockSpace.of(context),
-                ),
-                children: [
-                  _sectionTitle(
-                    '最近图片',
-                    images.length,
-                    expanded: _showImages,
-                    onToggle: () => setState(() => _showImages = !_showImages),
-                  ),
-                  if (_showImages)
-                    if (images.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 18),
-                        child: Text('暂无最近图片', style: TextStyle(fontSize: 12)),
-                      )
-                    else
-                      FileEntriesView(
-                        entries: images,
-                        viewMode: 'grid',
-                        gridColumns: settings.gridColumns,
-                        borderless: settings.borderless,
-                        topPadding: 0,
-                        shrinkWrap: true,
-                        onTap: _openFile,
-                        onMore: _openEntryMenu,
-                      ),
-                  const SizedBox(height: 18),
-                  _sectionTitle(
-                    '最近文件',
-                    files.length,
-                    expanded: _showFiles,
-                    onToggle: () => setState(() => _showFiles = !_showFiles),
-                  ),
-                  if (_showFiles)
-                    if (files.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 18),
-                        child: Text('暂无最近文件', style: TextStyle(fontSize: 12)),
-                      )
-                    else
-                      for (final group in fileGroups) ...[
-                        _dateHeader(group.key),
-                        FileEntriesView(
-                          entries: group.value,
-                          viewMode: 'list',
-                          gridColumns: settings.gridColumns,
-                          borderless: settings.borderless,
-                          topPadding: 0,
-                          shrinkWrap: true,
-                          onTap: _openFile,
-                          onMore: _openEntryMenu,
-                        ),
-                      ],
-                ],
-              ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          controller: _bodyScrollCtrl,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + DockSpace.of(context)),
+          children: [
+            _sectionTitle(
+              '常用位置',
+              _quickPlaces.length,
+              expanded: _showPlaces,
+              onToggle: () => setState(() => _showPlaces = !_showPlaces),
             ),
+            if (_showPlaces)
+              if (_quickPlaces.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 18),
+                  child: Text('暂无可访问的常用目录', style: TextStyle(fontSize: 12)),
+                )
+              else
+                _quickPlacesGrid(context),
+            const SizedBox(height: 18),
+            if (_loading && _entries.isEmpty)
+              const SizedBox(
+                height: 200,
+                child: CenteredLoadingBox(label: '正在扫描最近文件…'),
+              )
+            else if (_error.isNotEmpty)
+              _errorView(context)
+            else ...[
+              _sectionTitle(
+                '最近图片',
+                images.length,
+                expanded: _showImages,
+                onToggle: () => setState(() => _showImages = !_showImages),
+              ),
+              if (_showImages)
+                if (images.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 18),
+                    child: Text('暂无最近图片', style: TextStyle(fontSize: 12)),
+                  )
+                else
+                  FileEntriesView(
+                    entries: images,
+                    viewMode: 'grid',
+                    gridColumns: settings.gridColumns,
+                    borderless: settings.borderless,
+                    topPadding: 0,
+                    shrinkWrap: true,
+                    onTap: _openFile,
+                    onMore: _openEntryMenu,
+                  ),
+              const SizedBox(height: 18),
+              _sectionTitle(
+                '最近文件',
+                files.length,
+                expanded: _showFiles,
+                onToggle: () => setState(() => _showFiles = !_showFiles),
+              ),
+              if (_showFiles)
+                if (files.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 18),
+                    child: Text('暂无最近文件', style: TextStyle(fontSize: 12)),
+                  )
+                else
+                  for (final group in fileGroups) ...[
+                    _dateHeader(group.key),
+                    FileEntriesView(
+                      entries: group.value,
+                      viewMode: 'list',
+                      gridColumns: settings.gridColumns,
+                      borderless: settings.borderless,
+                      topPadding: 0,
+                      shrinkWrap: true,
+                      onTap: _openFile,
+                      onMore: _openEntryMenu,
+                    ),
+                  ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _quickPlacesGrid(BuildContext context) {
+    const spacing = 8.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final cols = width >= 600
+            ? 4
+            : width >= 420
+            ? 3
+            : 2;
+        final itemWidth = (width - spacing * (cols - 1)) / cols;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final place in _quickPlaces)
+              SizedBox(
+                width: itemWidth,
+                child: _QuickPlaceTile(
+                  place: place,
+                  onTap: () => widget.onOpenBrowse(place.path),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -463,6 +535,96 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 12),
             GlassButton(icon: Icons.refresh, label: '重试', onPressed: _load),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 首页常用位置快捷卡片：轻玻璃底（无模糊）+ 类型图标 + 名称 / 路径
+class _QuickPlaceTile extends StatelessWidget {
+  const _QuickPlaceTile({required this.place, required this.onTap});
+
+  final FileLocation place;
+  final VoidCallback onTap;
+
+  IconData get _icon {
+    switch (place.kind) {
+      case 'home':
+        return Icons.home_outlined;
+      case 'desktop':
+        return Icons.desktop_windows_outlined;
+      case 'documents':
+      case 'docs':
+        return Icons.description_outlined;
+      case 'downloads':
+        return Icons.download_outlined;
+      case 'pictures':
+        return Icons.image_outlined;
+      case 'music':
+        return Icons.music_note_outlined;
+      case 'videos':
+        return Icons.movie_outlined;
+      case 'files':
+        return Icons.folder_outlined;
+      case 'data':
+      case 'root':
+        return Icons.storage_outlined;
+      default:
+        return Icons.folder_outlined;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = glassIsDark(context);
+    final fg = dark ? Colors.white : scheme.onSurface;
+    final sub = dark
+        ? Colors.white.withValues(alpha: .62)
+        : scheme.onSurfaceVariant;
+    return GlassTap(
+      onTap: onTap,
+      child: GlassSurface(
+        shape: GlassShape.inner,
+        blur: false,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        child: Row(
+          children: [
+            NoGlass.circle(
+              size: 32,
+              color: scheme.primary.withValues(alpha: dark ? .22 : .14),
+              child: Icon(_icon, size: 18, color: scheme.primary),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    place.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: fg,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    place.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: sub),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right, size: 16, color: sub),
           ],
         ),
       ),
