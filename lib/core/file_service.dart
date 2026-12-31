@@ -555,35 +555,9 @@ class FileService {
     final key = p.normalize(dirPath);
     var cached = forceRefresh ? null : _dirCache[key];
     if (cached == null) {
-      final dir = Directory(key);
-      if (!await dir.exists()) {
-        throw FileListException('目录不存在');
-      }
-      final scanned = <FileEntry>[];
+      List<FileEntry> scanned;
       try {
-        await for (final entity in dir.list(followLinks: false)) {
-          final name = p.basename(entity.path);
-          final hidden = name.startsWith('.');
-          FileStat stat;
-          try {
-            stat = await entity.stat();
-          } catch (_) {
-            continue;
-          }
-          final isDir = stat.type == FileSystemEntityType.directory ||
-              entity is Directory;
-          scanned.add(FileEntry(
-            name: name,
-            path: entity.path,
-            isDirectory: isDir,
-            size: isDir ? 0 : stat.size,
-            modified: stat.modified,
-            isHidden: hidden,
-            extension: isDir
-                ? ''
-                : p.extension(name).replaceFirst('.', '').toLowerCase(),
-          ));
-        }
+        scanned = await Isolate.run(() => scanDirSync(key));
       } on FileSystemException catch (e) {
         throw FileListException(e.message);
       }
@@ -1038,4 +1012,36 @@ List<({String name, int size, bool isDirectory})> _listArchiveBytes(
             isDirectory: !f.isFile,
           ))
       .toList();
+}
+
+/// 在 isolate 内同步扫描目录内容（供 listDirectory 调用，避免 UI 线程反复调度 stat）
+List<FileEntry> scanDirSync(String dirPath) {
+  final dir = Directory(dirPath);
+  if (!dir.existsSync()) {
+    throw FileSystemException('目录不存在', dirPath);
+  }
+  final scanned = <FileEntry>[];
+  for (final entity in dir.listSync(followLinks: false)) {
+    final name = p.basename(entity.path);
+    final hidden = name.startsWith('.');
+    FileStat stat;
+    try {
+      stat = entity.statSync();
+    } catch (_) {
+      continue;
+    }
+    final isDir =
+        stat.type == FileSystemEntityType.directory || entity is Directory;
+    scanned.add(FileEntry(
+      name: name,
+      path: entity.path,
+      isDirectory: isDir,
+      size: isDir ? 0 : stat.size,
+      modified: stat.modified,
+      isHidden: hidden,
+      extension:
+          isDir ? '' : p.extension(name).replaceFirst('.', '').toLowerCase(),
+    ));
+  }
+  return scanned;
 }
