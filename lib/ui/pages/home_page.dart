@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/app_state.dart';
 import '../../core/models.dart';
+import '../../core/file_info_service.dart';
 import '../../core/file_service.dart';
 import '../../core/file_types.dart';
 import '../../core/platform_paths.dart';
@@ -47,8 +48,10 @@ class _HomePageState extends State<HomePage> {
   final _actionPopup = AnchoredPopup();
   List<FileEntry> _entries = [];
   List<FileLocation> _quickPlaces = [];
+  final Map<String, ({int size, int files, int dirs})?> _placeStats = {};
   bool _loading = false;
   bool _showPlaces = true;
+  bool _showStats = true;
   bool _showImages = true;
   bool _showFiles = true;
   bool? _lastShowHidden;
@@ -72,6 +75,18 @@ class _HomePageState extends State<HomePage> {
       _state.appDataRoot,
       _state.locations,
     );
+    _loadPlaceStats();
+  }
+
+  /// 逐个加载常用位置的容量统计（isolate 计算 + 服务层缓存，不阻塞 UI）
+  Future<void> _loadPlaceStats() async {
+    for (final place in _quickPlaces) {
+      if (_placeStats.containsKey(place.path)) continue;
+      _placeStats[place.path] = null;
+      final s = await FileInfoService.recursiveStatsCached(place.path);
+      if (!mounted) return;
+      setState(() => _placeStats[place.path] = s);
+    }
   }
 
   @override
@@ -360,6 +375,21 @@ class _HomePageState extends State<HomePage> {
               else
                 _quickPlacesGrid(context),
             const SizedBox(height: 18),
+            _sectionTitle(
+              '存储概览',
+              _quickPlaces.length,
+              expanded: _showStats,
+              onToggle: () => setState(() => _showStats = !_showStats),
+            ),
+            if (_showStats)
+              if (_quickPlaces.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 18),
+                  child: Text('暂无可统计的目录', style: TextStyle(fontSize: 12)),
+                )
+              else
+                _storageOverview(context),
+            const SizedBox(height: 18),
             if (_loading && _entries.isEmpty)
               const SizedBox(
                 height: 200,
@@ -451,6 +481,79 @@ class _HomePageState extends State<HomePage> {
           ],
         );
       },
+    );
+  }
+
+  /// 存储概览列表：每个常用位置一行，显示总大小与文件 / 目录数
+  Widget _storageOverview(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = glassIsDark(context);
+    final fg = dark ? Colors.white : scheme.onSurface;
+    final sub = dark
+        ? Colors.white.withValues(alpha: .62)
+        : scheme.onSurfaceVariant;
+    return GlassSurface(
+      shape: GlassShape.inner,
+      blur: false,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Column(
+        children: [
+          for (final place in _quickPlaces) ...[
+            GlassTap(
+              onTap: () => widget.onOpenBrowse(place.path),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            place.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: fg,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _placeStats[place.path] == null
+                                ? '统计中…'
+                                : '${_placeStats[place.path]!.files} 个文件 · '
+                                    '${_placeStats[place.path]!.dirs} 个目录',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11, color: sub),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _placeStats[place.path] == null
+                          ? '—'
+                          : FileService.formatSize(_placeStats[place.path]!.size),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (place != _quickPlaces.last)
+              Divider(height: 1, color: Theme.of(context).dividerColor),
+          ],
+        ],
+      ),
     );
   }
 

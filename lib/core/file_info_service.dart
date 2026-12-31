@@ -9,6 +9,25 @@ import 'package:image/image.dart' as img;
 class FileInfoService {
   FileInfoService._();
 
+  static final Map<String, ({DateTime at, _Stats stats})> _statsCache = {};
+  static const _statsTtl = Duration(minutes: 10);
+
+  /// 递归统计（带 10 分钟缓存，避免页面反复读盘）
+  static Future<_Stats?> recursiveStatsCached(String path) async {
+    final cached = _statsCache[path];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < _statsTtl) {
+      return cached.stats;
+    }
+    try {
+      final s = await recursiveStats(path);
+      _statsCache[path] = (at: DateTime.now(), stats: s);
+      return s;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<({int size, int files, int dirs})> recursiveStats(
       String path) async {
     final map = await Isolate.run(() => _statsSync(path));
@@ -160,3 +179,5 @@ String _hashSync(String path, String algorithm) {
     return null;
   }
 }
+
+typedef _Stats = ({int size, int files, int dirs});
