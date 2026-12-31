@@ -318,19 +318,20 @@ class _MediaViewerPageState extends State<MediaViewerPage>
                 ),
               ),
               if (snap.data == null) const CenteredLoadingBox(label: '正在加载视频…'),
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 16 + MediaQuery.paddingOf(context).bottom,
-                child: IgnorePointer(
-                  ignoring: !_controlsVisible,
-                  child: AnimatedOpacity(
-                    opacity: _controlsVisible ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: VideoSeekControls(
-                      player: _player,
-                      foreground: Colors.white,
-                      onInteraction: _pokeControls,
+              Align(
+                alignment: Alignment.center,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: IgnorePointer(
+                    ignoring: !_controlsVisible,
+                    child: AnimatedOpacity(
+                      opacity: _controlsVisible ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: VideoSeekControls(
+                        player: _player,
+                        foreground: Colors.white,
+                        onInteraction: _pokeControls,
+                      ),
                     ),
                   ),
                 ),

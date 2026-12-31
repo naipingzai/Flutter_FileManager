@@ -97,7 +97,7 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
       math.max(240.0, maxWidth),
     );
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 4, 12, 8 + bottom),
+      padding: EdgeInsets.fromLTRB(12, 4, 12, bottom),
       child: Align(
         alignment: Alignment.bottomCenter,
         child: GlassSurface(
@@ -155,9 +155,6 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
     final showStripBase =
         AppState.instance.settings.showMediaStrip && widget.entries.length > 1;
     final showStrip = showStripBase && _chromeVisible;
-    final controlsBottom = showStripBase && _chromeVisible
-        ? 76.0 + MediaQuery.paddingOf(context).bottom
-        : 16.0 + MediaQuery.paddingOf(context).bottom;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () {
@@ -187,7 +184,6 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
                               key: ValueKey(entry.path),
                               entry: entry,
                               active: i == _index,
-                              controlsBottom: controlsBottom,
                               chromeVisible: _chromeVisible,
                               onToggleChrome: _toggleChrome,
                               showNavigation: widget.entries.length > 1,
@@ -231,7 +227,7 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
                 Positioned(
                   left: 12,
                   right: 12,
-                  bottom: 8 + MediaQuery.paddingOf(context).bottom,
+                  bottom: MediaQuery.paddingOf(context).bottom,
                   child: AnimatedOpacity(
                     opacity: showStrip ? 1 : 0,
                     duration: const Duration(milliseconds: 180),
@@ -311,7 +307,6 @@ class _VideoPageView extends StatefulWidget {
     super.key,
     required this.entry,
     required this.active,
-    required this.controlsBottom,
     required this.chromeVisible,
     required this.onToggleChrome,
     this.showNavigation = false,
@@ -321,7 +316,6 @@ class _VideoPageView extends StatefulWidget {
 
   final FileEntry entry;
   final bool active;
-  final double controlsBottom;
   final bool chromeVisible;
   final VoidCallback onToggleChrome;
   final bool showNavigation;
@@ -361,6 +355,16 @@ class _VideoPageViewState extends State<_VideoPageView>
       _lastPosition = pos;
     });
     if (widget.active) _open();
+  }
+
+  @override
+  void didUpdateWidget(_VideoPageView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active) {
+      if (!_opened) _open();
+      return;
+    }
+    if (_player.state.playing) _player.pause();
   }
 
   void _open() {
@@ -477,30 +481,31 @@ class _VideoPageViewState extends State<_VideoPageView>
                 ),
               ),
               if (snap.data == null) const CenteredLoadingBox(label: '正在加载视频…'),
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: widget.controlsBottom,
-                child: IgnorePointer(
-                  ignoring: !widget.chromeVisible || !_controlsVisible,
-                  child: AnimatedOpacity(
-                    opacity: widget.chromeVisible && _controlsVisible ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: VideoSeekControls(
-                      player: _player,
-                      foreground: Colors.white,
-                      onInteraction: _pokeControls,
-                      showMediaNavigation: widget.showNavigation,
-                      onPrevious: widget.onPrevious,
-                      onNext: widget.onNext,
-                      rate: _rate,
-                      onCycleSpeed: _cycleSpeed,
-                      loop: _loop,
-                      onToggleLoop: _toggleLoop,
-                      subtitleOn: _subtitleOn,
-                      onToggleSubtitle: _subtitlePath == null
-                          ? null
-                          : _toggleSubtitle,
+              Align(
+                alignment: Alignment.center,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: IgnorePointer(
+                    ignoring: !widget.chromeVisible || !_controlsVisible,
+                    child: AnimatedOpacity(
+                      opacity: widget.chromeVisible && _controlsVisible ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: VideoSeekControls(
+                        player: _player,
+                        foreground: Colors.white,
+                        onInteraction: _pokeControls,
+                        showMediaNavigation: widget.showNavigation,
+                        onPrevious: widget.onPrevious,
+                        onNext: widget.onNext,
+                        rate: _rate,
+                        onCycleSpeed: _cycleSpeed,
+                        loop: _loop,
+                        onToggleLoop: _toggleLoop,
+                        subtitleOn: _subtitleOn,
+                        onToggleSubtitle: _subtitlePath == null
+                            ? null
+                            : _toggleSubtitle,
+                      ),
                     ),
                   ),
                 ),

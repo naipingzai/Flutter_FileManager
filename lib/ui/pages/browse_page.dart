@@ -687,7 +687,6 @@ class _BrowsePageState extends State<BrowsePage> {
         !e.isDirectory && FileService.isExtractable(e.extension);
     final convertible =
         !e.isDirectory && ConversionService.targetsFor(e).isNotEmpty;
-    final hasExtra = extractable || convertible;
     final panel = GlassMenuPanel(
       width: 220,
       children: [
@@ -703,8 +702,6 @@ class _BrowsePageState extends State<BrowsePage> {
           _entryMenuPopup.close();
           _confirmDelete([e]);
         }, color: scheme.error),
-        Divider(height: 8, color: scheme.outlineVariant),
-        _menuHeader(context, '文件'),
         _menuItem(context, Icons.info_outline, '属性', () {
           _entryMenuPopup.close();
           _showFileInfo(context, e);
@@ -725,20 +722,20 @@ class _BrowsePageState extends State<BrowsePage> {
           },
           iconColor: AppColors.favorite,
         ),
-        if (hasExtra) ...[
-          Divider(height: 8, color: scheme.outlineVariant),
-          _menuHeader(context, '其他'),
-          if (extractable)
-            _menuItem(context, Icons.file_download_outlined, '解压到此处', () {
-              _entryMenuPopup.close();
-              _extractEntry(e);
-            }),
-          if (convertible)
-            _menuItem(context, Icons.transform, '格式转换', () {
-              _entryMenuPopup.close();
-              _convertEntry(e);
-            }),
-        ],
+        if (extractable)
+          _menuItem(context, Icons.file_download_outlined, '解压到此处', () {
+            _entryMenuPopup.close();
+            _extractEntry(e);
+          }),
+        if (convertible)
+          _menuItem(context, Icons.transform, '格式转换', () {
+            _entryMenuPopup.close();
+            _convertEntry(e);
+          }),
+        _menuItem(context, Icons.folder_zip_outlined, '创建压缩包', () {
+          _entryMenuPopup.close();
+          _createArchive([e]);
+        }),
       ],
     );
     _entryMenuPopup.toggle(
@@ -789,8 +786,6 @@ class _BrowsePageState extends State<BrowsePage> {
           _entryMenuPopup.close();
           _deleteSelected();
         }, color: scheme.error),
-        Divider(height: 8, color: scheme.outlineVariant),
-        _menuHeader(context, '批量处理'),
         _menuItem(context, Icons.text_fields, '批量重命名', () {
           _entryMenuPopup.close();
           _batchRename(entries);
@@ -1019,20 +1014,6 @@ class _BrowsePageState extends State<BrowsePage> {
       color: color,
       iconColor: iconColor,
       selected: selected,
-    );
-  }
-
-  Widget _menuHeader(BuildContext context, String label) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 3),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
     );
   }
 
