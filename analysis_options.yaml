@@ -1,0 +1,12 @@
+# 只检查错误与警告。
+analyzer:
+  exclude:
+    - build/**
+    - windows/**
+    - android/**
+    - linux/**
+    - ios/**
+    - docs/**
+
+linter:
+  rules:

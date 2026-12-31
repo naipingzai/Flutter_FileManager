@@ -1,0 +1,554 @@
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+
+import '../../core/app_state.dart';
+import '../../core/models.dart';
+import '../../core/file_service.dart';
+import '../../core/file_types.dart';
+import '../file_tiles.dart';
+import '../page_nav.dart';
+import '../popups/anchored_popup.dart';
+import '../popups/toast.dart';
+import '../theme.dart';
+import '../viewers/file_open.dart';
+import '../widgets.dart';
+import 'settings_page.dart';
+import 'tools_pages.dart';
+
+/// 首页：最近图片（多列网格）+ 最近文件（按日期分组的单行列表），
+/// 右上角为工具入口与设置按钮
+class HomePage extends StatefulWidget {
+  const HomePage({super.key, required this.onOpenBrowse});
+
+  final ValueChanged<String> onOpenBrowse;
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  static const _contentKinds = [
+    'files',
+    'docs',
+    'documents',
+    'downloads',
+    'pictures',
+    'music',
+    'videos',
+  ];
+  static const _maxItems = 100;
+
+  final _bodyScrollCtrl = ScrollController();
+  final _recentPopup = AnchoredPopup();
+  final _actionPopup = AnchoredPopup();
+  List<FileEntry> _entries = [];
+  bool _loading = false;
+  bool _showImages = true;
+  bool _showFiles = true;
+  String _error = '';
+  int _loadSeq = 0;
+
+  AppState get _state => AppState.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    pageTopNotifier.addListener(_onTopRequest);
+    _state.addListener(_onStateChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    pageTopNotifier.removeListener(_onTopRequest);
+    _state.removeListener(_onStateChanged);
+    _actionPopup.dispose();
+    _recentPopup.dispose();
+    _bodyScrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onTopRequest() {
+    if (pageTopNotifier.page == Dest.home) {
+      scrollControllerToTop(_bodyScrollCtrl);
+    }
+  }
+
+  Future<void> _load() async {
+    final seq = ++_loadSeq;
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
+    try {
+      final showHidden = _state.settings.showHidden;
+      final roots = <String>[];
+      for (final location in _state.locations) {
+        if (!_contentKinds.contains(location.kind)) continue;
+        if (await Directory(location.path).exists()) roots.add(location.path);
+      }
+      final raw = roots.isEmpty
+          ? const <Map<String, dynamic>>[]
+          : await _scanRecentsInIsolate(roots, showHidden, _maxItems);
+      if (!mounted || seq != _loadSeq) return;
+      setState(() {
+        _entries = raw.map(FileEntry.fromMap).toList();
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || seq != _loadSeq) return;
+      setState(() {
+        _error = e.toString().split('\n').first.trim();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _openFile(FileEntry e) async {
+    final changed = await FileOpenService.open(context, e);
+    if (changed && mounted) _load();
+  }
+
+  void _jumpToLocation(FileEntry e) {
+    widget.onOpenBrowse(p.dirname(e.path));
+  }
+
+  void _toggleFavorite(FileEntry e) {
+    final fav = _state.isFavorite(e.path);
+    _state.setFavorites([e.path], !fav);
+    showCenteredPopup(
+      context,
+      message: fav ? '已取消收藏' : '已收藏',
+      icon: fav ? Icons.star_border : Icons.star,
+      iconColor: AppColors.favorite,
+    );
+  }
+
+  void _openEntryMenu(FileEntry e, BuildContext anchorContext) {
+    final fav = _state.isFavorite(e.path);
+    _actionPopup.toggle(
+      context,
+      anchorContext: anchorContext,
+      panelBuilder: (_) => GlassMenuPanel(
+        width: 210,
+        children: [
+          GlassMenuItem(
+            icon: fav ? Icons.star : Icons.star_border,
+            label: fav ? '取消收藏' : '收藏',
+            iconColor: AppColors.favorite,
+            onTap: () {
+              _actionPopup.close();
+              _toggleFavorite(e);
+            },
+          ),
+          GlassMenuItem(
+            icon: Icons.folder_open_outlined,
+            label: '跳转到所在目录',
+            onTap: () {
+              _actionPopup.close();
+              _jumpToLocation(e);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 清理工具扫描根：优先第一个常用内容目录，回退用户主目录
+  String get _cleanupRoot {
+    for (final location in _state.locations) {
+      if (_contentKinds.contains(location.kind)) return location.path;
+    }
+    return Platform.environment['HOME'] ?? Directory.systemTemp.path;
+  }
+
+  void _showRecentLocations() {
+    final dirs = List<String>.of(_state.settings.recentDirs);
+    if (dirs.isEmpty) {
+      showToast(context, '暂无最近访问目录');
+      return;
+    }
+    _recentPopup.toggle(
+      context,
+      centered: true,
+      panelBuilder: (popupContext) {
+        final width = (MediaQuery.sizeOf(popupContext).width - 48).clamp(
+          260.0,
+          420.0,
+        );
+        return GlassMenuPanel(
+          width: width,
+          padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(10, 4, 10, 8),
+              child: Text(
+                '最近位置',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: dirs.length,
+                separatorBuilder: (_, __) => Divider(
+                  height: 1,
+                  color: Theme.of(popupContext).dividerColor,
+                ),
+                itemBuilder: (context, i) {
+                  final dir = dirs[i];
+                  final name = p.basename(dir);
+                  final fg = Theme.of(context).colorScheme.onSurfaceVariant;
+                  return GlassTap(
+                    onTap: () {
+                      _recentPopup.close();
+                      widget.onOpenBrowse(dir);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.folder_outlined, size: 18, color: fg),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name.isEmpty ? dir : name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  FileService.displayPath(
+                                    dir,
+                                    locations: _state.locations,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _pushPage(Widget page) {
+    Navigator.push(context, glassPageRoute<void>(builder: (_) => page));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = _state.settings;
+    final images = List.of(_entries)
+      ..sort(
+        (a, b) => FileService.compareEntries(
+          a,
+          b,
+          settings.sortMode,
+          reverse: settings.sortReverse,
+        ),
+      );
+    images.removeWhere((entry) => !FileTypes.isImage(entry.extension));
+    final files = _entries
+        .where((entry) => !FileTypes.isImage(entry.extension))
+        .toList();
+    final fileGroups = _groupByDate(files);
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: false,
+      appBar: GlassAppBar(
+        actions: [
+          CompactIconButton(
+            icon: Icons.history,
+            tooltip: '最近位置',
+            onPressed: _showRecentLocations,
+          ),
+          CompactIconButton(
+            icon: Icons.task_alt,
+            tooltip: '任务中心',
+            onPressed: () => _pushPage(const TaskCenterPage()),
+          ),
+          CompactIconButton(
+            icon: Icons.restore,
+            tooltip: '操作记录',
+            onPressed: () => _pushPage(const HistoryPage()),
+          ),
+          CompactIconButton(
+            icon: Icons.cleaning_services_outlined,
+            tooltip: '清理工具',
+            onPressed: () => _pushPage(CleanupPage(rootPath: _cleanupRoot)),
+          ),
+          CompactIconButton(
+            icon: Icons.settings_outlined,
+            tooltip: '设置',
+            onPressed: () => _pushPage(const SettingsPage()),
+          ),
+        ],
+      ),
+      body: _loading && _entries.isEmpty
+          ? const CenteredLoadingBox(label: '正在扫描最近文件…')
+          : _error.isNotEmpty
+          ? _errorView(context)
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                controller: _bodyScrollCtrl,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  16 + DockSpace.of(context),
+                ),
+                children: [
+                  _sectionTitle(
+                    '最近图片',
+                    images.length,
+                    expanded: _showImages,
+                    onToggle: () => setState(() => _showImages = !_showImages),
+                  ),
+                  if (_showImages)
+                    if (images.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 18),
+                        child: Text('暂无最近图片', style: TextStyle(fontSize: 12)),
+                      )
+                    else
+                      FileEntriesView(
+                        entries: images,
+                        viewMode: 'grid',
+                        gridColumns: settings.gridColumns,
+                        borderless: settings.borderless,
+                        topPadding: 0,
+                        shrinkWrap: true,
+                        onTap: _openFile,
+                        onMore: _openEntryMenu,
+                      ),
+                  const SizedBox(height: 18),
+                  _sectionTitle(
+                    '最近文件',
+                    files.length,
+                    expanded: _showFiles,
+                    onToggle: () => setState(() => _showFiles = !_showFiles),
+                  ),
+                  if (_showFiles)
+                    if (files.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 18),
+                        child: Text('暂无最近文件', style: TextStyle(fontSize: 12)),
+                      )
+                    else
+                      for (final group in fileGroups) ...[
+                        _dateHeader(group.key),
+                        FileEntriesView(
+                          entries: group.value,
+                          viewMode: 'list',
+                          gridColumns: settings.gridColumns,
+                          borderless: settings.borderless,
+                          topPadding: 0,
+                          shrinkWrap: true,
+                          onTap: _openFile,
+                          onMore: _openEntryMenu,
+                        ),
+                      ],
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _sectionTitle(
+    String title,
+    int count, {
+    required bool expanded,
+    required VoidCallback onToggle,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, bottom: 4),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(width: 6),
+          Text('$count 项', style: Theme.of(context).textTheme.bodySmall),
+          const Spacer(),
+          CompactIconButton(
+            icon: expanded ? Icons.expand_less : Icons.expand_more,
+            tooltip: expanded ? '隐藏' : '显示',
+            onPressed: onToggle,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dateHeader(String label) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  /// 按修改日期分组（今天 / 昨天 / M月d日 / yyyy年M月d日），保持时间倒序
+  List<MapEntry<String, List<FileEntry>>> _groupByDate(List<FileEntry> files) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final groups = <String, List<FileEntry>>{};
+    for (final e in files) {
+      final m = e.modified;
+      final day = DateTime(m.year, m.month, m.day);
+      final String label;
+      if (day == today) {
+        label = '今天';
+      } else if (day == yesterday) {
+        label = '昨天';
+      } else if (day.year == now.year) {
+        label = '${day.month}月${day.day}日';
+      } else {
+        label = '${day.year}年${day.month}月${day.day}日';
+      }
+      groups.putIfAbsent(label, () => []).add(e);
+    }
+    return groups.entries.toList();
+  }
+
+  Widget _errorView(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, size: 42),
+            const SizedBox(height: 10),
+            Text(
+              '扫描失败：$_error',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            GlassButton(icon: Icons.refresh, label: '重试', onPressed: _load),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<List<Map<String, dynamic>>> _scanRecentsInIsolate(
+  List<String> roots,
+  bool showHidden,
+  int maxItems,
+) {
+  return Isolate.run(() => _scanRecentsSync(roots, showHidden, maxItems));
+}
+
+/// 后台 isolate 扫描常用目录（顶层文件 + 一层子目录），按修改时间倒序取前 [maxItems] 项
+List<Map<String, dynamic>> _scanRecentsSync(
+  List<String> roots,
+  bool showHidden,
+  int maxItems,
+) {
+  final out = <Map<String, dynamic>>[];
+  for (final root in roots) {
+    final dir = Directory(root);
+    if (!dir.existsSync()) continue;
+    List<FileSystemEntity> entities;
+    try {
+      entities = dir.listSync(followLinks: false);
+    } catch (_) {
+      continue;
+    }
+    for (final entity in entities) {
+      final name = p.basename(entity.path);
+      final hidden = name.startsWith('.');
+      if (hidden && !showHidden) continue;
+      try {
+        final stat = entity.statSync();
+        if (stat.type == FileSystemEntityType.directory) {
+          List<FileSystemEntity> children;
+          try {
+            children = Directory(entity.path).listSync(followLinks: false);
+          } catch (_) {
+            continue;
+          }
+          for (final child in children) {
+            final childName = p.basename(child.path);
+            if (childName.startsWith('.') && !showHidden) continue;
+            try {
+              final cs = child.statSync();
+              if (cs.type == FileSystemEntityType.directory) continue;
+              out.add(
+                FileEntry(
+                  name: childName,
+                  path: child.path,
+                  isDirectory: false,
+                  size: cs.size,
+                  modified: cs.modified,
+                  isHidden: childName.startsWith('.'),
+                  extension: p
+                      .extension(childName)
+                      .replaceFirst('.', '')
+                      .toLowerCase(),
+                ).toMap(),
+              );
+            } catch (_) {}
+          }
+        } else {
+          out.add(
+            FileEntry(
+              name: name,
+              path: entity.path,
+              isDirectory: false,
+              size: stat.size,
+              modified: stat.modified,
+              isHidden: hidden,
+              extension: p.extension(name).replaceFirst('.', '').toLowerCase(),
+            ).toMap(),
+          );
+        }
+      } catch (_) {}
+    }
+  }
+  out.sort((a, b) {
+    final am = a['modified'] as int? ?? 0;
+    final bm = b['modified'] as int? ?? 0;
+    return bm.compareTo(am);
+  });
+  return out.take(maxItems).toList();
+}

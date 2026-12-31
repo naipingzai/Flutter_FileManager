@@ -1,0 +1,514 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:path/path.dart' as p;
+
+import '../../core/app_state.dart';
+import '../../core/models.dart';
+import '../app_image.dart';
+import '../backdrop.dart';
+import '../video_controls.dart';
+import '../widgets.dart';
+import 'file_open.dart';
+
+/// 全屏媒体查看：与下载器详情页全屏显示一致——
+/// 黑底全屏居中展示媒体，左右滑动切换上一个 / 下一个，
+/// 拖拽缩放，点击退出；视频显示统一播放控制条（点击切换显隐）
+class MediaFeedPage extends StatefulWidget {
+  const MediaFeedPage({
+    super.key,
+    required this.entries,
+    this.initialIndex = 0,
+  });
+
+  final List<FileEntry> entries;
+  final int initialIndex;
+
+  @override
+  State<MediaFeedPage> createState() => _MediaFeedPageState();
+}
+
+class _MediaFeedPageState extends State<MediaFeedPage> {
+  static const _stripExtent = 56.0;
+  late final PageController _pageCtrl;
+  final _stripCtrl = ScrollController();
+  int _index = 0;
+  bool _chromeVisible = true;
+
+  void _toggleChrome() {
+    setState(() => _chromeVisible = !_chromeVisible);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.initialIndex.clamp(0, widget.entries.length - 1);
+    _pageCtrl = PageController(initialPage: _index);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _centerStrip(_index));
+  }
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    _stripCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onPageChanged(int i) {
+    setState(() => _index = i);
+    _centerStrip(i);
+  }
+
+  void _jumpTo(int i) {
+    if (i == _index) return;
+    _pageCtrl.animateToPage(
+      i,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _centerStrip(int index) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_stripCtrl.hasClients) return;
+      final pos = _stripCtrl.position;
+      final target =
+          (index * _stripExtent + _stripExtent / 2 - pos.viewportDimension / 2)
+              .clamp(0.0, pos.maxScrollExtent)
+              .toDouble();
+      _stripCtrl.animateTo(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  Widget _buildStrip(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final maxWidth = MediaQuery.sizeOf(context).width - 24;
+    final stripWidth = math.min(
+      widget.entries.length * _stripExtent + 10,
+      math.max(240.0, maxWidth),
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 4, 12, 8 + bottom),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: GlassSurface(
+          shape: GlassShape.pill,
+          tintColor: Colors.black,
+          width: stripWidth,
+          padding: const EdgeInsets.all(5),
+          child: SizedBox(
+            height: kGlassPreviewThumbSize + 4,
+            child: ListView.builder(
+              controller: _stripCtrl,
+              scrollDirection: Axis.horizontal,
+              itemExtent: _stripExtent,
+              padding: EdgeInsets.zero,
+              itemCount: widget.entries.length,
+              itemBuilder: (context, i) {
+                final entry = widget.entries[i];
+                final active = i == _index;
+                final thumb = ClipRRect(
+                  borderRadius: BorderRadius.circular(kRadiusMedia),
+                  child: EntryThumbnail(
+                    entry: entry,
+                    width: kGlassPreviewThumbSize,
+                    height: kGlassPreviewThumbSize,
+                    cover: true,
+                    cornerRadius: 0,
+                  ),
+                );
+                final framed = active
+                    ? GlassSurface(
+                        shape: GlassShape.thumb,
+                        tintColor: Colors.white,
+                        padding: const EdgeInsets.all(2),
+                        blur: false,
+                        child: thumb,
+                      )
+                    : Padding(padding: const EdgeInsets.all(2), child: thumb);
+                return Center(
+                  child: GlassTap(
+                    scale: false,
+                    onTap: () => _jumpTo(i),
+                    child: framed,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final showStripBase =
+        AppState.instance.settings.showMediaStrip && widget.entries.length > 1;
+    final showStrip = showStripBase && _chromeVisible;
+    final controlsBottom = showStripBase && _chromeVisible
+        ? 76.0 + MediaQuery.paddingOf(context).bottom
+        : 16.0 + MediaQuery.paddingOf(context).bottom;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          Navigator.of(context).maybePop();
+        },
+      },
+      child: Focus(
+        autofocus: true,
+        child: GlassDarkScope(
+          dark: true,
+          child: Scaffold(
+            backgroundColor: Colors.black,
+            body: Stack(
+              children: [
+                const Positioned.fill(child: MediaBackdropWidget()),
+                Positioned.fill(
+                  child: PageView.builder(
+                    scrollDirection: Axis.horizontal,
+                    controller: _pageCtrl,
+                    itemCount: widget.entries.length,
+                    onPageChanged: _onPageChanged,
+                    itemBuilder: (context, i) {
+                      final entry = widget.entries[i];
+                      final page =
+                          FileOpenService.kindOf(entry.extension) == 'video'
+                          ? _VideoPageView(
+                              key: ValueKey(entry.path),
+                              entry: entry,
+                              active: i == _index,
+                              controlsBottom: controlsBottom,
+                              chromeVisible: _chromeVisible,
+                              onToggleChrome: _toggleChrome,
+                              showNavigation: widget.entries.length > 1,
+                              onPrevious: i > 0 ? () => _jumpTo(i - 1) : null,
+                              onNext: i < widget.entries.length - 1
+                                  ? () => _jumpTo(i + 1)
+                                  : null,
+                            )
+                          : _ImagePageView(
+                              key: ValueKey(entry.path),
+                              entry: entry,
+                              chromeVisible: _chromeVisible,
+                              onToggleChrome: _toggleChrome,
+                            );
+                      return AnimatedBuilder(
+                        animation: _pageCtrl,
+                        child: page,
+                        builder: (context, child) {
+                          double delta = 0;
+                          if (_pageCtrl.hasClients &&
+                              _pageCtrl.position.haveDimensions) {
+                            final current = _pageCtrl.page ?? _index.toDouble();
+                            delta = (current - i)
+                                .abs()
+                                .clamp(0.0, 1.0)
+                                .toDouble();
+                          }
+                          final t = 1.0 - delta;
+                          return Opacity(
+                            opacity: 0.2 + 0.8 * t,
+                            child: Transform.scale(
+                              scale: 0.94 + 0.06 * t,
+                              child: child,
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 8 + MediaQuery.paddingOf(context).bottom,
+                  child: AnimatedOpacity(
+                    opacity: showStrip ? 1 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: IgnorePointer(
+                      ignoring: !showStrip,
+                      child: _buildStrip(context),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: kGlassPageBarInset,
+                  top: MediaQuery.paddingOf(context).top + 7,
+                  child: AnimatedOpacity(
+                    opacity: _chromeVisible ? 1 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: IgnorePointer(
+                      ignoring: !_chromeVisible,
+                      child: GlassBackButton(
+                        icon: Icons.close,
+                        tooltip: '关闭',
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 图片：黑底居中，拖拽缩放，点击退出
+class _ImagePageView extends StatelessWidget {
+  const _ImagePageView({
+    super.key,
+    required this.entry,
+    required this.chromeVisible,
+    required this.onToggleChrome,
+  });
+
+  final FileEntry entry;
+  final bool chromeVisible;
+  final VoidCallback onToggleChrome;
+
+  @override
+  Widget build(BuildContext context) {
+    return InteractiveViewer(
+      maxScale: 4,
+      alignment: Alignment.center,
+      child: GestureDetector(
+        onTap: onToggleChrome,
+        child: Center(
+          child: AppImage(
+            path: entry.path,
+            ext: entry.extension,
+            fit: BoxFit.contain,
+            cacheWidth: 1600,
+            placeholder: const CenteredLoadingBox(label: '正在加载图片…'),
+            errorBuilder: (_, __, ___) => const Icon(
+              Icons.broken_image_outlined,
+              size: 48,
+              color: Colors.white38,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 视频：media_kit 播放，统一显示框与控制条，后台挂起自动暂停
+class _VideoPageView extends StatefulWidget {
+  const _VideoPageView({
+    super.key,
+    required this.entry,
+    required this.active,
+    required this.controlsBottom,
+    required this.chromeVisible,
+    required this.onToggleChrome,
+    this.showNavigation = false,
+    this.onPrevious,
+    this.onNext,
+  });
+
+  final FileEntry entry;
+  final bool active;
+  final double controlsBottom;
+  final bool chromeVisible;
+  final VoidCallback onToggleChrome;
+  final bool showNavigation;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  @override
+  State<_VideoPageView> createState() => _VideoPageViewState();
+}
+
+class _VideoPageViewState extends State<_VideoPageView>
+    with WidgetsBindingObserver {
+  late final Player _player;
+  late final VideoController _controller;
+  bool _opened = false;
+  bool _playingBeforePause = false;
+  bool _controlsVisible = true;
+  bool _loop = false;
+  bool _subtitleOn = false;
+  double _rate = 1.0;
+  String? _subtitlePath;
+  StreamSubscription<Duration>? _positionSub;
+  Duration _lastPosition = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _player = Player();
+    _controller = VideoController(
+      _player,
+      configuration: VideoControllerConfiguration(
+        enableHardwareAcceleration: !Platform.isLinux,
+      ),
+    );
+    _positionSub = _player.stream.position.listen((pos) {
+      _lastPosition = pos;
+    });
+    if (widget.active) _open();
+  }
+
+  void _open() {
+    if (_opened) return;
+    _opened = true;
+    final savedMs = AppState.instance.videoPosition(widget.entry.path) ?? 0;
+    _player.open(
+      Media(
+        widget.entry.path,
+        start: savedMs > 0 ? Duration(milliseconds: savedMs) : null,
+      ),
+    );
+    _player.setRate(_rate);
+    _player.setPlaylistMode(_loop ? PlaylistMode.loop : PlaylistMode.none);
+    _findSubtitle();
+  }
+
+  Future<void> _findSubtitle() async {
+    final dir = p.dirname(widget.entry.path);
+    final base = p.basenameWithoutExtension(widget.entry.path);
+    for (final ext in ['srt', 'vtt', 'ass', 'ssa']) {
+      final file = File(p.join(dir, '$base.$ext'));
+      if (!await file.exists()) continue;
+      if (!mounted) return;
+      setState(() {
+        _subtitlePath = file.path;
+        _subtitleOn = true;
+      });
+      try {
+        await _player.setSubtitleTrack(
+          SubtitleTrack.uri(Uri.file(file.path).toString()),
+        );
+      } catch (_) {}
+      return;
+    }
+  }
+
+  void _cycleSpeed() {
+    const speeds = [0.5, 1.0, 1.5, 2.0];
+    final index = speeds.indexOf(_rate);
+    final next = speeds[(index + 1) % speeds.length];
+    setState(() => _rate = next);
+    _player.setRate(next);
+  }
+
+  void _toggleLoop() {
+    setState(() => _loop = !_loop);
+    _player.setPlaylistMode(_loop ? PlaylistMode.loop : PlaylistMode.none);
+  }
+
+  void _toggleSubtitle() {
+    final path = _subtitlePath;
+    if (path == null) return;
+    setState(() => _subtitleOn = !_subtitleOn);
+    _player.setSubtitleTrack(
+      _subtitleOn
+          ? SubtitleTrack.uri(Uri.file(path).toString())
+          : SubtitleTrack.no(),
+    );
+  }
+
+  void _pokeControls() {
+    if (mounted && !_controlsVisible) {
+      setState(() => _controlsVisible = true);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      if (_player.state.playing) {
+        _playingBeforePause = true;
+        _player.pause();
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (_playingBeforePause) {
+        _playingBeforePause = false;
+        if (widget.active) _player.play();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    final durMs = _player.state.duration.inMilliseconds;
+    final posMs = _lastPosition.inMilliseconds;
+    final saveMs = (durMs > 0 && durMs - posMs < 3000) ? 0 : posMs;
+    AppState.instance.saveVideoPosition(widget.entry.path, saveMs);
+    _positionSub?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onToggleChrome,
+      child: StreamBuilder<VideoParams>(
+        stream: _player.stream.videoParams,
+        builder: (context, snap) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: Video(
+                  controller: _controller,
+                  controls: NoVideoControls,
+                  fit: BoxFit.contain,
+                  fill: Colors.transparent,
+                ),
+              ),
+              if (snap.data == null) const CenteredLoadingBox(label: '正在加载视频…'),
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: widget.controlsBottom,
+                child: IgnorePointer(
+                  ignoring: !widget.chromeVisible || !_controlsVisible,
+                  child: AnimatedOpacity(
+                    opacity: widget.chromeVisible && _controlsVisible ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: VideoSeekControls(
+                      player: _player,
+                      foreground: Colors.white,
+                      onInteraction: _pokeControls,
+                      showMediaNavigation: widget.showNavigation,
+                      onPrevious: widget.onPrevious,
+                      onNext: widget.onNext,
+                      rate: _rate,
+                      onCycleSpeed: _cycleSpeed,
+                      loop: _loop,
+                      onToggleLoop: _toggleLoop,
+                      subtitleOn: _subtitleOn,
+                      onToggleSubtitle: _subtitlePath == null
+                          ? null
+                          : _toggleSubtitle,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
