@@ -48,6 +48,8 @@ class _HomePageState extends State<HomePage> {
   final _actionPopup = AnchoredPopup();
   List<FileEntry> _entries = [];
   List<FileLocation> _quickPlaces = [];
+  List<FileEntry> _images = [];
+  List<MapEntry<String, List<FileEntry>>> _fileGroups = [];
   final Map<String, ({int size, int files, int dirs})?> _placeStats = {};
   bool _loading = false;
   bool _showPlaces = true;
@@ -107,6 +109,7 @@ class _HomePageState extends State<HomePage> {
       _load();
       return;
     }
+    _recomputeSections();
     setState(() {});
   }
 
@@ -136,6 +139,7 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         _refreshQuickPlaces();
         _entries = raw.map(FileEntry.fromMap).toList();
+        _recomputeSections();
         _loading = false;
       });
     } catch (e) {
@@ -145,6 +149,25 @@ class _HomePageState extends State<HomePage> {
         _loading = false;
       });
     }
+  }
+
+  /// 按设置切分图片 / 文件分组：仅在数据或设置变化时计算，不随每次 build 重算
+  void _recomputeSections() {
+    final settings = _state.settings;
+    final sorted = List.of(_entries)
+      ..sort(
+        (a, b) => FileService.compareEntries(
+          a,
+          b,
+          settings.sortMode,
+          reverse: settings.sortReverse,
+        ),
+      );
+    _images = sorted.where((e) => FileTypes.isImage(e.extension)).toList();
+    final files = sorted
+        .where((e) => !FileTypes.isImage(e.extension))
+        .toList();
+    _fileGroups = _groupByDate(files);
   }
 
   Future<void> _openFile(FileEntry e) async {
@@ -300,32 +323,14 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final settings = _state.settings;
-    final images = List.of(_entries)
-      ..sort(
-        (a, b) => FileService.compareEntries(
-          a,
-          b,
-          settings.sortMode,
-          reverse: settings.sortReverse,
-        ),
-      );
-    images.removeWhere((entry) => !FileTypes.isImage(entry.extension));
-    final files = _entries
-        .where((entry) => !FileTypes.isImage(entry.extension))
-        .toList();
-    final fileGroups = _groupByDate(files);
+    final images = _images;
+    final files = _fileGroups.fold<int>(0, (n, g) => n + g.value.length);
+    final fileGroups = _fileGroups;
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: false,
       appBar: GlassAppBar(
         actions: [
-          CompactIconButton(
-            icon: settings.showHidden
-                ? Icons.visibility
-                : Icons.visibility_off,
-            tooltip: settings.showHidden ? '不显示隐藏文件' : '显示隐藏文件',
-            onPressed: () => _state.setShowHidden(!settings.showHidden),
-          ),
           CompactIconButton(
             icon: Icons.history,
             tooltip: '最近位置',
@@ -355,100 +360,127 @@ class _HomePageState extends State<HomePage> {
       ),
       body: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(
+        child: CustomScrollView(
           controller: _bodyScrollCtrl,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + DockSpace.of(context)),
-          children: [
-            _sectionTitle(
-              '常用位置',
-              _quickPlaces.length,
-              expanded: _showPlaces,
-              onToggle: () => setState(() => _showPlaces = !_showPlaces),
-            ),
-            if (_showPlaces)
-              if (_quickPlaces.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 18),
-                  child: Text('暂无可访问的常用目录', style: TextStyle(fontSize: 12)),
-                )
-              else
-                _quickPlacesGrid(context),
-            const SizedBox(height: 18),
-            _sectionTitle(
-              '存储概览',
-              _quickPlaces.length,
-              expanded: _showStats,
-              onToggle: () => setState(() => _showStats = !_showStats),
-            ),
-            if (_showStats)
-              if (_quickPlaces.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 18),
-                  child: Text('暂无可统计的目录', style: TextStyle(fontSize: 12)),
-                )
-              else
-                _storageOverview(context),
-            const SizedBox(height: 18),
-            if (_loading && _entries.isEmpty)
-              const SizedBox(
-                height: 200,
-                child: CenteredLoadingBox(label: '正在扫描最近文件…'),
-              )
-            else if (_error.isNotEmpty)
-              _errorView(context)
-            else ...[
-              _sectionTitle(
-                '最近图片',
-                images.length,
-                expanded: _showImages,
-                onToggle: () => setState(() => _showImages = !_showImages),
-              ),
-              if (_showImages)
-                if (images.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 18),
-                    child: Text('暂无最近图片', style: TextStyle(fontSize: 12)),
-                  )
-                else
-                  FileEntriesView(
-                    entries: images,
-                    viewMode: 'grid',
-                    gridColumns: settings.gridColumns,
-                    borderless: settings.borderless,
-                    topPadding: 0,
-                    shrinkWrap: true,
-                    onTap: _openFile,
-                    onMore: _openEntryMenu,
-                  ),
-              const SizedBox(height: 18),
-              _sectionTitle(
-                '最近文件',
-                files.length,
-                expanded: _showFiles,
-                onToggle: () => setState(() => _showFiles = !_showFiles),
-              ),
-              if (_showFiles)
-                if (files.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 18),
-                    child: Text('暂无最近文件', style: TextStyle(fontSize: 12)),
-                  )
-                else
-                  for (final group in fileGroups) ...[
-                    _dateHeader(group.key),
-                    FileEntriesView(
-                      entries: group.value,
-                      viewMode: 'list',
-                      gridColumns: settings.gridColumns,
-                      borderless: settings.borderless,
-                      topPadding: 0,
-                      shrinkWrap: true,
-                      onTap: _openFile,
-                      onMore: _openEntryMenu,
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + DockSpace.of(context)),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: _sectionTitle(
+                      '常用位置',
+                      _quickPlaces.length,
+                      expanded: _showPlaces,
+                      onToggle: () => setState(() => _showPlaces = !_showPlaces),
                     ),
+                  ),
+                  if (_showPlaces)
+                    SliverToBoxAdapter(
+                      child: _quickPlaces.isEmpty
+                          ? const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 18),
+                              child: Text('暂无可访问的常用目录',
+                                  style: TextStyle(fontSize: 12)),
+                            )
+                          : _quickPlacesGrid(context),
+                    ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 18)),
+                  SliverToBoxAdapter(
+                    child: _sectionTitle(
+                      '存储概览',
+                      _quickPlaces.length,
+                      expanded: _showStats,
+                      onToggle: () => setState(() => _showStats = !_showStats),
+                    ),
+                  ),
+                  if (_showStats)
+                    SliverToBoxAdapter(
+                      child: _quickPlaces.isEmpty
+                          ? const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 18),
+                              child: Text('暂无可统计的目录',
+                                  style: TextStyle(fontSize: 12)),
+                            )
+                          : _storageOverview(context),
+                    ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 18)),
+                  if (_loading && _entries.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: 200,
+                        child: CenteredLoadingBox(label: '正在扫描最近文件…'),
+                      ),
+                    )
+                  else if (_error.isNotEmpty)
+                    SliverToBoxAdapter(child: _errorView(context))
+                  else ...[
+                    SliverToBoxAdapter(
+                      child: _sectionTitle(
+                        '最近图片',
+                        images.length,
+                        expanded: _showImages,
+                        onToggle: () =>
+                            setState(() => _showImages = !_showImages),
+                      ),
+                    ),
+                    if (_showImages)
+                      if (images.isEmpty)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 18),
+                            child: Text('暂无最近图片',
+                                style: TextStyle(fontSize: 12)),
+                          ),
+                        )
+                      else
+                        FileEntriesView(
+                          entries: images,
+                          viewMode: 'grid',
+                          gridColumns: settings.gridColumns,
+                          borderless: settings.borderless,
+                          topPadding: 0,
+                          sliver: true,
+                          onTap: _openFile,
+                          onMore: _openEntryMenu,
+                        ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 18)),
+                    SliverToBoxAdapter(
+                      child: _sectionTitle(
+                        '最近文件',
+                        files,
+                        expanded: _showFiles,
+                        onToggle: () => setState(() => _showFiles = !_showFiles),
+                      ),
+                    ),
+                    if (_showFiles)
+                      if (files == 0)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 18),
+                            child: Text('暂无最近文件',
+                                style: TextStyle(fontSize: 12)),
+                          ),
+                        )
+                      else
+                        for (final group in fileGroups) ...[
+                          SliverToBoxAdapter(child: _dateHeader(group.key)),
+                          FileEntriesView(
+                            entries: group.value,
+                            viewMode: 'list',
+                            gridColumns: settings.gridColumns,
+                            borderless: settings.borderless,
+                            topPadding: 0,
+                            sliver: true,
+                            onTap: _openFile,
+                            onMore: _openEntryMenu,
+                          ),
+                        ],
                   ],
-            ],
+                ],
+              ),
+            ),
           ],
         ),
       ),

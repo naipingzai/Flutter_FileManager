@@ -36,6 +36,7 @@ class FileEntriesView extends StatelessWidget {
     this.subtitleOf,
     this.isDimmedOf,
     this.shrinkWrap = false,
+    this.sliver = false,
   });
 
   final List<FileEntry> entries;
@@ -53,6 +54,8 @@ class FileEntriesView extends StatelessWidget {
   final Set<String> selected;
   final bool borderless; // 去掉圆角卡片边框：多列矩形紧排，单行用分隔线
   final bool shrinkWrap; // 嵌入外层滚动视图时使用：自身不滚动
+  final bool sliver; // 作为 sliver 嵌入 CustomScrollView：条目懒构建
+
   final String? Function(FileEntry)? subtitleOf;
   final bool Function(FileEntry)? isDimmedOf;
 
@@ -321,9 +324,65 @@ class FileEntriesView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (sliver) return _sliverBody(context);
     final body = _scrollBody(context);
     if (onRefresh == null) return body;
     return RefreshIndicator(onRefresh: onRefresh!, child: body);
+  }
+
+  /// sliver 模式：SliverGrid / SliverList，条目随滚动懒构建
+  Widget _sliverBody(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final bottom = 12 + DockSpace.of(context);
+    if (viewMode == 'grid') {
+      final columns = gridColumns.clamp(2, 5);
+      final outer = borderless ? 1.0 : 6.0;
+      final gap = borderless ? 1.0 : 4.0;
+      return SliverPadding(
+        padding: EdgeInsets.fromLTRB(outer, topPadding, outer, bottom),
+        sliver: SliverGrid(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: gap,
+            crossAxisSpacing: gap,
+            childAspectRatio: 1,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, i) => _buildGridTile(context, entries[i]),
+            childCount: entries.length,
+          ),
+        ),
+      );
+    }
+    return SliverPadding(
+      padding: EdgeInsets.fromLTRB(
+        borderless ? 12 : 16,
+        topPadding,
+        borderless ? 12 : 16,
+        bottom,
+      ),
+      sliver: SliverList(
+        delegate: SliverChildBuilderDelegate(
+          (context, i) {
+            final tile = _buildListTile(context, entries[i]);
+            if (!borderless || i == entries.length - 1) return tile;
+            return Column(
+              children: [
+                tile,
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: glassIsDark(context)
+                      ? Colors.white.withValues(alpha: .12)
+                      : scheme.outlineVariant.withValues(alpha: .7),
+                ),
+              ],
+            );
+          },
+          childCount: entries.length,
+        ),
+      ),
+    );
   }
 }
 

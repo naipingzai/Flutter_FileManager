@@ -316,6 +316,11 @@ class _BrowsePageState extends State<BrowsePage> {
         onPressed: _openSearch,
       ),
       CompactIconButton(
+        icon: settings.showHidden ? Icons.visibility : Icons.visibility_off,
+        tooltip: settings.showHidden ? '不显示隐藏文件' : '显示隐藏文件',
+        onPressed: () => _state.setShowHidden(!settings.showHidden),
+      ),
+      CompactIconButton(
         icon: Icons.refresh,
         tooltip: '刷新',
         onPressed: _loading ? null : () => _load(forceRefresh: true),

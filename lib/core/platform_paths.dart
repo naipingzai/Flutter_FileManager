@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -7,6 +8,35 @@ import 'models.dart';
 
 class PlatformPaths {
   PlatformPaths._();
+
+  static const _storageChannel =
+      MethodChannel('flutter_filemanager/storage');
+
+  /// Android 是否已授予"所有文件访问"权限
+  static Future<bool> hasAllFilesAccess() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      return await _storageChannel.invokeMethod<bool>('hasAllFilesAccess') ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 跳转系统"所有文件访问"授权页
+  static Future<void> requestAllFilesAccess() async {
+    try {
+      await _storageChannel.invokeMethod('requestAllFilesAccess');
+    } catch (_) {}
+  }
+
+  /// Android 首次启动时引导授权真实文件系统访问
+  static Future<void> ensureStorageAccess() async {
+    if (!await hasAllFilesAccess()) await requestAllFilesAccess();
+  }
+
+  /// Android 共享存储根目录（真实文件系统）
+  static String get androidStorageRoot => '/storage/emulated/0';
 
   /// 各平台规范的应用私有数据目录：
   /// - Android / iOS：getApplicationSupportDirectory（filesDir / Library/Application Support）
@@ -37,22 +67,50 @@ class PlatformPaths {
       final ext = await getExternalStorageDirectory() ??
           await getApplicationDocumentsDirectory();
       await _seedDemoFiles(ext.path);
-      return [
-        FileLocation(
-          id: 'files',
-          name: '应用文件',
-          path: ext.path,
-          description: '应用可读写的文件目录',
-          kind: 'files',
-        ),
-        FileLocation(
-          id: 'data',
-          name: '应用数据',
-          path: appRoot,
-          description: '设置与缓存数据目录',
-          kind: 'data',
-        ),
-      ];
+      final list = <FileLocation>[];
+      final root = androidStorageRoot;
+      if (Directory(root).existsSync()) {
+        list.add(FileLocation(
+          id: 'root',
+          name: '内部存储',
+          path: root,
+          description: '设备内部存储（真实文件系统）',
+          kind: 'root',
+        ));
+        for (final (dir, name, kind) in const [
+          ('Download', '下载', 'downloads'),
+          ('DCIM', '相册', 'pictures'),
+          ('Pictures', '图片', 'pictures'),
+          ('Music', '音乐', 'music'),
+          ('Movies', '视频', 'videos'),
+          ('Documents', '文档', 'documents'),
+        ]) {
+          final path = p.join(root, dir);
+          if (!Directory(path).existsSync()) continue;
+          list.add(FileLocation(
+            id: 'android-$dir',
+            name: name,
+            path: path,
+            description: path,
+            kind: kind,
+          ));
+        }
+      }
+      list.add(FileLocation(
+        id: 'files',
+        name: '应用文件',
+        path: ext.path,
+        description: '应用可读写的文件目录',
+        kind: 'files',
+      ));
+      list.add(FileLocation(
+        id: 'data',
+        name: '应用数据',
+        path: appRoot,
+        description: '设置与缓存数据目录',
+        kind: 'data',
+      ));
+      return list;
     }
     if (Platform.isIOS) {
       final docs = await getApplicationDocumentsDirectory();
@@ -138,16 +196,32 @@ class PlatformPaths {
       ));
     }
 
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (Platform.isAndroid) {
+      final root = androidStorageRoot;
+      if (Directory(root).existsSync()) {
+        add('quick-storage', '内部存储', root, 'root', description: '设备内部存储');
+        for (final (dir, name, kind) in const [
+          ('Download', '下载', 'downloads'),
+          ('DCIM', '相册', 'pictures'),
+          ('Pictures', '图片', 'pictures'),
+          ('Music', '音乐', 'music'),
+          ('Movies', '视频', 'videos'),
+          ('Documents', '文档', 'documents'),
+        ]) {
+          add('quick-$dir', name, p.join(root, dir), kind);
+        }
+        add('quick-data', '应用数据', appRoot, 'data', description: '设置与缓存数据目录');
+        return list;
+      }
       final baseLoc = locations.where(
         (l) => l.kind == 'files' || l.kind == 'documents',
       );
       final base = baseLoc.isEmpty ? null : baseLoc.first;
-      final root = base?.path ?? appRoot;
+      final appBase = base?.path ?? appRoot;
       add(
         'quick-base',
         base?.name ?? '应用文件',
-        root,
+        appBase,
         base?.kind ?? 'files',
         description: '可访问的文件目录',
       );
@@ -158,7 +232,7 @@ class PlatformPaths {
         ('音乐', 'music'),
       ];
       for (final (name, kind) in folders) {
-        add('quick-$kind', name, p.join(root, name), kind);
+        add('quick-$kind', name, p.join(appBase, name), kind);
       }
       add('quick-data', '应用数据', appRoot, 'data', description: '设置与缓存数据目录');
       return list;

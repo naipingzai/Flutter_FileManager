@@ -15,7 +15,7 @@ class AppState extends ChangeNotifier {
   static late AppState instance;
 
   final Storage storage;
-  final List<FileLocation> locations;
+  List<FileLocation> locations;
   AppSettings settings;
   List<String> favorites; // 已收藏路径（目录 / 文件），保持收藏顺序
   bool _hasBackgroundImage = false;
@@ -37,6 +37,12 @@ class AppState extends ChangeNotifier {
   }
 
   String get appDataRoot => storage.rootDir;
+
+  /// 授权存储后重扫平台位置列表（Android 真实文件系统目录）
+  Future<void> refreshLocations() async {
+    locations = await PlatformPaths.prepareLocations(storage.rootDir);
+    notifyListeners();
+  }
 
   /// 回收站根目录（应用私有，iOS 上同样位于沙盒内）
   String get trashRoot => p.join(storage.rootDir, 'trash');

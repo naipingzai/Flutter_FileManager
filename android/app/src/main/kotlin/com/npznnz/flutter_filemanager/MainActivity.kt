@@ -1,10 +1,14 @@
 package com.npznnz.flutter_filemanager
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -14,6 +18,31 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 存储权限：查询并跳转"所有文件访问"系统设置页
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flutter_filemanager/storage")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasAllFilesAccess" ->
+                        result.success(Environment.isExternalStorageManager())
+                    "requestAllFilesAccess" -> {
+                        try {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.parse("package:$packageName"))
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            try {
+                                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // 视频封面抽帧：MediaMetadataRetriever 取首帧，PNG 字节回传 Dart
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flutter_filemanager/thumbs")
             .setMethodCallHandler { call, result ->

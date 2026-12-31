@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'core/app_state.dart';
+import 'core/platform_paths.dart';
 import 'ui/operation_progress.dart';
 import 'ui/pages/main_page.dart';
 import 'ui/theme.dart';
@@ -18,6 +21,11 @@ Future<void> main() async {
   if (error != null) {
     runApp(_BootstrapErrorApp(message: error));
     return;
+  }
+  if (Platform.isAndroid) {
+    await PlatformPaths.ensureStorageAccess();
+    // 授权后重扫位置列表，纳入真实文件系统目录
+    await AppState.instance.refreshLocations();
   }
   runApp(const FileManagerApp());
 }

@@ -21,6 +21,14 @@ class MainPage extends StatefulWidget {
 class _MainPageState extends State<MainPage> {
   Dest _dest = Dest.home;
 
+  /// 页面实例常驻（IndexedStack 保活），避免每次 setState 重建整棵页面树
+  late final List<Widget> _pages = [
+    HomePage(onOpenBrowse: _openBrowse),
+    const BrowsePage(),
+    FavoritesPage(onOpenBrowse: _openBrowse),
+    const RecyclePage(),
+  ];
+
   static const _dockHeight = kGlassDockHeight;
   static const _dockBottom = 12.0;
 
@@ -104,17 +112,11 @@ class _MainPageState extends State<MainPage> {
   }
 
   Widget _contentStack() {
-    final pages = <Widget>[
-      HomePage(onOpenBrowse: _openBrowse),
-      const BrowsePage(),
-      FavoritesPage(onOpenBrowse: _openBrowse),
-      const RecyclePage(),
-    ];
     return IndexedStack(
       index: _dest.index,
       children: [
-        for (var i = 0; i < pages.length; i++)
-          _AnimatedPage(active: _dest.index == i, child: pages[i]),
+        for (var i = 0; i < _pages.length; i++)
+          _AnimatedPage(active: _dest.index == i, child: _pages[i]),
       ],
     );
   }
