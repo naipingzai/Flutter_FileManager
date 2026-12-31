@@ -890,46 +890,57 @@ class _EntryThumbnailState extends State<EntryThumbnail> {
     if (_isImage) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(widget.cornerRadius),
-        child: AppImage(
-          path: widget.entry.path,
-          ext: widget.entry.extension,
+        child: SizedBox(
           width: widget.width,
           height: widget.height,
-          fit: widget.cover ? BoxFit.cover : BoxFit.contain,
-          cacheWidth: 256,
-          placeholder: _placeholder(visual, loading: true),
-          errorBuilder: (_, __, ___) => _placeholder(visual),
+          child: FittedBox(
+            fit: widget.cover ? BoxFit.cover : BoxFit.contain,
+            clipBehavior: Clip.antiAlias,
+            child: AppImage(
+              path: widget.entry.path,
+              ext: widget.entry.extension,
+              fit: BoxFit.contain,
+              cacheWidth: 256,
+              placeholder: _placeholder(visual, loading: true),
+              errorBuilder: (_, __, ___) => _placeholder(visual),
+            ),
+          ),
         ),
       );
     }
     if (_isVideo) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(widget.cornerRadius),
-        child: _videoLoading
-            ? _placeholder(visual, loading: true)
-            : _videoBytes != null
-            ? Stack(
-                fit: widget.cover ? StackFit.expand : StackFit.loose,
-                children: [
-                  Image.memory(
-                    _videoBytes!,
-                    width: widget.width,
-                    height: widget.height,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                  ),
-                  const Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: Icon(
-                      Icons.play_circle_fill_outlined,
-                      size: 16,
-                      color: Colors.white70,
+        child: SizedBox(
+          width: widget.width,
+          height: widget.height,
+          child: _videoLoading
+              ? _placeholder(visual, loading: true)
+              : _videoBytes != null
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    FittedBox(
+                      fit: widget.cover ? BoxFit.cover : BoxFit.contain,
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.memory(
+                        _videoBytes!,
+                        gaplessPlayback: true,
+                      ),
                     ),
-                  ),
-                ],
-              )
-            : _placeholder(visual),
+                    const Positioned(
+                      right: 4,
+                      bottom: 4,
+                      child: Icon(
+                        Icons.play_circle_fill_outlined,
+                        size: 16,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                )
+              : _placeholder(visual),
+        ),
       );
     }
     return _placeholder(visual);
