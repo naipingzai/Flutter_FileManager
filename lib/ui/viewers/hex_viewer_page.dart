@@ -207,18 +207,11 @@ class _HexViewerPageState extends State<HexViewerPage> {
                     color: scheme.onSurfaceVariant,
                   );
                   final rowCharW = _measureCharWidth(context, rowStyle);
-                  final headerCharW = _measureCharWidth(context, headerStyle);
                   final charsPerRow = ((width - 28) / rowCharW).floor();
                   final bytesPerRow = _showAscii
                       ? (charsPerRow >= 76 ? 16 : 8)
                       : (charsPerRow >= 58 ? 16 : 8);
                   final rows = (_length + bytesPerRow - 1) ~/ bytesPerRow;
-                  final lineColor = scheme.outlineVariant.withValues(
-                    alpha: .55,
-                  );
-                  final strongColor = scheme.outlineVariant.withValues(
-                    alpha: .9,
-                  );
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -233,23 +226,14 @@ class _HexViewerPageState extends State<HexViewerPage> {
                             bottom: BorderSide(color: scheme.outlineVariant),
                           ),
                         ),
-                        child: CustomPaint(
-                          painter: _HexGridPainter(
-                            bytesPerRow: bytesPerRow,
-                            showAscii: _showAscii,
-                            charWidth: headerCharW,
-                            lineColor: lineColor,
-                            strongColor: strongColor,
-                          ),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              _headerText(bytesPerRow),
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.clip,
-                              style: headerStyle,
-                            ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _headerText(bytesPerRow),
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.clip,
+                            style: headerStyle,
                           ),
                         ),
                       ),
@@ -263,46 +247,28 @@ class _HexViewerPageState extends State<HexViewerPage> {
                             final text = _rowCache[i];
                             if (text == null) {
                               _ensureChunk(i, bytesPerRow);
-                              return CustomPaint(
-                                painter: _HexGridPainter(
-                                  bytesPerRow: bytesPerRow,
-                                  showAscii: _showAscii,
-                                  charWidth: rowCharW,
-                                  lineColor: lineColor,
-                                  strongColor: strongColor,
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
                                 ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 6,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: scheme.surfaceContainerHighest
+                                        .withValues(alpha: .3),
+                                    borderRadius: BorderRadius.circular(4),
                                   ),
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: scheme.surfaceContainerHighest
-                                          .withValues(alpha: .3),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const SizedBox(height: 8),
-                                  ),
+                                  child: const SizedBox(height: 8),
                                 ),
                               );
                             }
-                            return CustomPaint(
-                              painter: _HexGridPainter(
-                                bytesPerRow: bytesPerRow,
-                                showAscii: _showAscii,
-                                charWidth: rowCharW,
-                                lineColor: lineColor,
-                                strongColor: strongColor,
-                              ),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  text,
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  overflow: TextOverflow.clip,
-                                  style: rowStyle,
-                                ),
+                            return Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                text,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.clip,
+                                style: rowStyle,
                               ),
                             );
                           },
@@ -329,52 +295,3 @@ double _measureCharWidth(BuildContext context, TextStyle style) {
   return width;
 }
 
-class _HexGridPainter extends CustomPainter {
-  const _HexGridPainter({
-    required this.bytesPerRow,
-    required this.showAscii,
-    required this.charWidth,
-    required this.lineColor,
-    required this.strongColor,
-  });
-
-  final int bytesPerRow;
-  final bool showAscii;
-  final double charWidth;
-  final Color lineColor;
-  final Color strongColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // 竖线落在字符空隙的中心，宽度 0.5、低透明度，避免压住数字；
-    // 不再绘制行间横线（横线会切到下一行的字符上沿）
-    final line = Paint()
-      ..color = lineColor.withValues(alpha: .3)
-      ..strokeWidth = 0.5;
-    final strong = Paint()
-      ..color = strongColor
-      ..strokeWidth = 0.7;
-
-    // 偏移列与十六进制列之间的分隔线（空隙中心：第 9 个字符处）
-    final offsetX = 9 * charWidth;
-    canvas.drawLine(Offset(offsetX, 0), Offset(offsetX, size.height), strong);
-    // 每个字节之间的空隙中心：字节 i 占 2 字符 + 1 空格，空格中心 = 12.5 + 3i
-    for (var i = 0; i < bytesPerRow - 1; i++) {
-      final x = (12.5 + 3 * i) * charWidth;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
-    }
-    if (showAscii) {
-      final asciiX = (10 + 3 * bytesPerRow) * charWidth;
-      canvas.drawLine(Offset(asciiX, 0), Offset(asciiX, size.height), strong);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _HexGridPainter oldDelegate) {
-    return oldDelegate.bytesPerRow != bytesPerRow ||
-        oldDelegate.showAscii != showAscii ||
-        oldDelegate.charWidth != charWidth ||
-        oldDelegate.lineColor != lineColor ||
-        oldDelegate.strongColor != strongColor;
-  }
-}

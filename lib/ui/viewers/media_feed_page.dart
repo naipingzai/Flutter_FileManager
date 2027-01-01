@@ -40,6 +40,10 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
   int _index = 0;
   bool _chromeVisible = true;
 
+  /// 当前视频内容区域距屏幕底部的高度（上下留黑边时 > 0），
+  /// 用于进度条贴视频内容底部 & 判断与缩略条是否重叠
+  final ValueNotifier<double> _videoContentBottom = ValueNotifier(0);
+
   void _toggleChrome() {
     setState(() => _chromeVisible = !_chromeVisible);
   }
@@ -90,14 +94,13 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
   }
 
   Widget _buildStrip(BuildContext context) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
     final maxWidth = MediaQuery.sizeOf(context).width - 24;
     final stripWidth = math.min(
       widget.entries.length * _stripExtent + 10,
       math.max(240.0, maxWidth),
     );
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 4, 12, bottom),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
       child: Align(
         alignment: Alignment.bottomCenter,
         child: GlassSurface(
@@ -116,8 +119,11 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
               itemBuilder: (context, i) {
                 final entry = widget.entries[i];
                 final active = i == _index;
+                // 内容圆角与胶囊框保持一致：缩略图圆角 = 胶囊内圆角
                 final thumb = ClipRRect(
-                  borderRadius: BorderRadius.circular(kRadiusMedia),
+                  borderRadius: BorderRadius.circular(
+                    kGlassPreviewThumbSize / 2,
+                  ),
                   child: EntryThumbnail(
                     entry: entry,
                     width: kGlassPreviewThumbSize,
@@ -127,14 +133,25 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
                   ),
                 );
                 final framed = active
-                    ? GlassSurface(
-                        shape: GlassShape.thumb,
-                        tintColor: Colors.white,
-                        padding: const EdgeInsets.all(2),
-                        blur: false,
-                        child: thumb,
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          kGlassPreviewThumbSize / 2,
+                        ),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.white, width: 2),
+                            borderRadius: BorderRadius.circular(
+                              kGlassPreviewThumbSize / 2,
+                            ),
+                          ),
+                          padding: const EdgeInsets.all(2),
+                          child: thumb,
+                        ),
                       )
-                    : Padding(padding: const EdgeInsets.all(2), child: thumb);
+                    : Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: thumb,
+                      );
                 return Center(
                   child: GlassTap(
                     scale: false,
@@ -154,7 +171,11 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
   Widget build(BuildContext context) {
     final showStripBase =
         AppState.instance.settings.showMediaStrip && widget.entries.length > 1;
-    final showStrip = showStripBase && _chromeVisible;
+    // 缩略条几何：位于底部安全区上方 16，高度 = 胶囊内 50 + 上下边框 10
+    const stripHeight = 60.0;
+    final stripBottom = MediaQuery.paddingOf(context).bottom + 16;
+    final stripTop =
+        MediaQuery.sizeOf(context).height - stripBottom - stripHeight;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () {
@@ -191,6 +212,7 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
                               onNext: i < widget.entries.length - 1
                                   ? () => _jumpTo(i + 1)
                                   : null,
+                              contentBottom: _videoContentBottom,
                             )
                           : _ImagePageView(
                               key: ValueKey(entry.path),
@@ -227,14 +249,30 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
                 Positioned(
                   left: 12,
                   right: 12,
-                  bottom: MediaQuery.paddingOf(context).bottom,
-                  child: AnimatedOpacity(
-                    opacity: showStrip ? 1 : 0,
-                    duration: const Duration(milliseconds: 180),
-                    child: IgnorePointer(
-                      ignoring: !showStrip,
-                      child: _buildStrip(context),
-                    ),
+                  bottom: stripBottom,
+                  child: AnimatedBuilder(
+                    animation: _videoContentBottom,
+                    builder: (context, child) {
+                      // 视频控制条贴内容底部（留 12 间距），高约 96；
+                      // 与缩略条重叠时直接隐藏缩略条，保证进度条完整显示
+                      final contentBottom = _videoContentBottom.value;
+                      const controlsHeight = 96.0;
+                      final controlsTop = MediaQuery.sizeOf(context).height -
+                          (contentBottom + 12 + controlsHeight);
+                      final overlap =
+                          contentBottom > 0 && controlsTop < stripTop + 8;
+                      final showStrip =
+                          showStripBase && _chromeVisible && !overlap;
+                      return AnimatedOpacity(
+                        opacity: showStrip ? 1 : 0,
+                        duration: const Duration(milliseconds: 180),
+                        child: IgnorePointer(
+                          ignoring: !showStrip,
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: _buildStrip(context),
                   ),
                 ),
                 Positioned(
@@ -309,6 +347,7 @@ class _VideoPageView extends StatefulWidget {
     required this.active,
     required this.chromeVisible,
     required this.onToggleChrome,
+    required this.contentBottom,
     this.showNavigation = false,
     this.onPrevious,
     this.onNext,
@@ -318,6 +357,7 @@ class _VideoPageView extends StatefulWidget {
   final bool active;
   final bool chromeVisible;
   final VoidCallback onToggleChrome;
+  final ValueNotifier<double> contentBottom;
   final bool showNavigation;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
@@ -487,6 +527,26 @@ class _VideoPageViewState extends State<_VideoPageView>
         stream: player.stream.videoParams,
         builder: (context, snap) {
           final loaded = snap.data != null;
+          // 计算视频内容区域（fit contain 时的实际显示范围）距屏幕底部的高度
+          var contentBottom = 0.0;
+          final vp = snap.data;
+          if (vp != null &&
+              (vp.dw ?? 0) > 0 &&
+              (vp.dh ?? 0) > 0) {
+            final size = MediaQuery.sizeOf(context);
+            final vw = vp.dw!.toDouble();
+            final vh = vp.dh!.toDouble();
+            final scale = math.min(size.width / vw, size.height / vh);
+            final contentH = vh * scale;
+            final centerOffset = (size.height - contentH) / 2;
+            contentBottom = size.height - (centerOffset + contentH);
+          }
+          if (widget.active &&
+              (widget.contentBottom.value - contentBottom).abs() > 0.5) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              widget.contentBottom.value = contentBottom;
+            });
+          }
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -499,31 +559,30 @@ class _VideoPageViewState extends State<_VideoPageView>
                 ),
               ),
               if (!loaded) const CenteredLoadingBox(label: '正在加载视频…'),
-              Align(
-                alignment: Alignment.center,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: IgnorePointer(
-                    ignoring: !widget.chromeVisible || !_controlsVisible,
-                    child: AnimatedOpacity(
-                      opacity: widget.chromeVisible && _controlsVisible ? 1 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: VideoSeekControls(
-                        player: player,
-                        foreground: Colors.white,
-                        onInteraction: _pokeControls,
-                        showMediaNavigation: widget.showNavigation,
-                        onPrevious: widget.onPrevious,
-                        onNext: widget.onNext,
-                        rate: _rate,
-                        onCycleSpeed: _cycleSpeed,
-                        loop: _loop,
-                        onToggleLoop: _toggleLoop,
-                        subtitleOn: _subtitleOn,
-                        onToggleSubtitle: _subtitlePath == null
-                            ? null
-                            : _toggleSubtitle,
-                      ),
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: contentBottom + 12,
+                child: IgnorePointer(
+                  ignoring: !widget.chromeVisible || !_controlsVisible,
+                  child: AnimatedOpacity(
+                    opacity: widget.chromeVisible && _controlsVisible ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: VideoSeekControls(
+                      player: player,
+                      foreground: Colors.white,
+                      onInteraction: _pokeControls,
+                      showMediaNavigation: widget.showNavigation,
+                      onPrevious: widget.onPrevious,
+                      onNext: widget.onNext,
+                      rate: _rate,
+                      onCycleSpeed: _cycleSpeed,
+                      loop: _loop,
+                      onToggleLoop: _toggleLoop,
+                      subtitleOn: _subtitleOn,
+                      onToggleSubtitle: _subtitlePath == null
+                          ? null
+                          : _toggleSubtitle,
                     ),
                   ),
                 ),
