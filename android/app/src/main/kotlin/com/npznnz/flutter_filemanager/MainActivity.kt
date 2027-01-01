@@ -34,9 +34,14 @@ class MainActivity : FlutterActivity() {
                         Thread {
                             var extractor: MediaExtractor? = null
                             var muxer: MediaMuxer? = null
+                            var pfd: ParcelFileDescriptor? = null
                             try {
+                                pfd = ParcelFileDescriptor.open(
+                                    File(path), ParcelFileDescriptor.MODE_READ_ONLY)
                                 extractor = MediaExtractor()
-                                extractor.setDataSource(path)
+                                // 路径方式在部分文件上会 "failed to instantiate extractor"，
+                                // 改用文件描述符
+                                extractor.setDataSource(pfd.fileDescriptor)
                                 muxer = MediaMuxer(
                                     dest, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                                 val trackMap = ArrayList<Pair<Int, Int>>()
@@ -97,6 +102,7 @@ class MainActivity : FlutterActivity() {
                             } finally {
                                 try { extractor?.release() } catch (_: Exception) {}
                                 try { muxer?.release() } catch (_: Exception) {}
+                                try { pfd?.close() } catch (_: Exception) {}
                             }
                         }.start()
                     }
