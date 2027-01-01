@@ -136,24 +136,15 @@ class ConversionService {
     }
 
     if (FileTypes.isVideo(ext) || FileTypes.isAudio(ext)) {
-      // 移动端优先走原生无损通道（mp4/m4a/wav 直封装，秒转）；
-      // 其余目标走内置 ffmpeg 转码，能力与桌面端一致
-      final nativeTarget = _isMobile &&
-          (normalizedTarget == 'mp4' ||
-              normalizedTarget == 'm4a' ||
-              normalizedTarget == 'wav');
-      if (nativeTarget) {
-        await _convertMobile(path, dest, normalizedTarget);
-      } else {
-        await _runFfmpeg(
-          path,
-          dest,
-          normalizedTarget,
-          lossless: lossless,
-          audioOnly:
-              FileTypes.isAudio(ext) || audioTargets.contains(normalizedTarget),
-        );
-      }
+      // 全平台统一 ffmpeg 通道（移动端为内置 ffmpeg 库）
+      await _runFfmpeg(
+        path,
+        dest,
+        normalizedTarget,
+        lossless: lossless,
+        audioOnly:
+            FileTypes.isAudio(ext) || audioTargets.contains(normalizedTarget),
+      );
       onProgress?.call(1, 1);
       FileService.invalidateDir(dir);
       OperationHistory.instance.record(
@@ -169,25 +160,6 @@ class ConversionService {
     }
 
     throw ConversionException('该文件类型暂不支持格式转换');
-  }
-
-  static const _mediaChannel = MethodChannel('flutter_filemanager/media');
-
-  /// 移动端无损重封装：视频→MP4、提取音轨→M4A（原生 MediaExtractor/MediaMuxer）
-  static Future<void> _convertMobile(
-    String path,
-    String dest,
-    String target,
-  ) async {
-    try {
-      await _mediaChannel.invokeMethod('convertMedia', {
-        'path': path,
-        'dest': dest,
-        'target': target,
-      });
-    } on PlatformException catch (e) {
-      throw ConversionException(e.message ?? '转换失败');
-    }
   }
 
   static Future<void> _runFfmpeg(
