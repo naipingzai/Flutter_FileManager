@@ -212,8 +212,8 @@ class AppState extends ChangeNotifier {
     await _save();
   }
 
-  Future<void> setGlassDesaturate(bool value) async {
-    settings.glassDesaturate = value;
+  Future<void> setGlassAdaptiveColor(bool value) async {
+    settings.glassAdaptiveColor = value;
     notifyListeners();
     await _save();
   }

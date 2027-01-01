@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import 'backdrop.dart';
 
 const int kGlassTransparency = 72;
 const double kGlassRadius = 20;
@@ -146,7 +147,11 @@ class GlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = glassIsDark(context);
-    final tint = tintColor ?? (dark ? Colors.black : Colors.white);
+    var tint = tintColor ?? (dark ? Colors.black : Colors.white);
+    // 动态取色：从玻璃覆盖的内容（应用背景）中提取实际颜色渲染玻璃
+    if (tintColor == null && AppState.instance.settings.glassAdaptiveColor) {
+      tint = AdaptiveGlassTint.color ?? tint;
+    }
     final spec = GlassSpec.of(context, enabled: enabled);
     final radius = borderRadiusOverride ?? shape.borderRadius;
     final content = Container(
@@ -171,20 +176,7 @@ class GlassSurface extends StatelessWidget {
         sigmaX: spec.blurSigma,
         sigmaY: spec.blurSigma,
       );
-      var filter = blur;
-      // 动态去色：玻璃区域对覆盖的内容逐像素去色渲染
-      if (AppState.instance.settings.glassDesaturate) {
-        filter = ImageFilter.compose(
-          outer: const ColorFilter.matrix(<double>[
-            0.2126, 0.7152, 0.0722, 0, 0, //
-            0.2126, 0.7152, 0.0722, 0, 0, //
-            0.2126, 0.7152, 0.0722, 0, 0, //
-            0, 0, 0, 1, 0,
-          ]),
-          inner: blur,
-        );
-      }
-      surface = BackdropFilter(filter: filter, child: surface);
+      surface = BackdropFilter(filter: blur, child: surface);
     }
     return Material(
       type: MaterialType.transparency,

@@ -70,7 +70,7 @@ class AppSettings {
   bool foldersFirst; // 列表排序时文件夹排在文件前面
   int pdfColumns; // PDF 阅读多列显示列数（1 ~ 4）
   int glassLevel; // 液态玻璃液态程度（0 ~ 100，控制模糊强度）
-  bool glassDesaturate; // 动态去色：玻璃区域对覆盖内容逐像素去色
+  bool glassAdaptiveColor; // 动态取色：玻璃从覆盖内容中提取实际颜色渲染
   bool showLineNumbers; // 文本编辑器显示行号（默认关闭）
   List<String> recentDirs; // 最近访问目录
   Map<String, int> videoPositions; // 视频路径 → 上次播放位置（毫秒）
@@ -90,7 +90,7 @@ class AppSettings {
     this.foldersFirst = true,
     this.pdfColumns = 1,
     this.glassLevel = 100,
-    this.glassDesaturate = false,
+    this.glassAdaptiveColor = false,
     this.showLineNumbers = false,
     List<String>? recentDirs,
     Map<String, int>? videoPositions,
@@ -133,7 +133,7 @@ class AppSettings {
       foldersFirst: j['folders_first'] as bool? ?? true,
       pdfColumns: ((j['pdf_columns'] as num?)?.toInt() ?? 1).clamp(1, 4),
       glassLevel: ((j['glass_level'] as num?)?.toInt() ?? 100).clamp(0, 100),
-      glassDesaturate: j['glass_desaturate'] as bool? ?? false,
+      glassAdaptiveColor: j['glass_adaptive_color'] as bool? ?? false,
       showLineNumbers: j['show_line_numbers'] as bool? ?? false,
       recentDirs: recentDirs,
       videoPositions: videoPositions,
@@ -155,7 +155,7 @@ class AppSettings {
     'folders_first': foldersFirst,
     'pdf_columns': pdfColumns,
     'glass_level': glassLevel,
-    'glass_desaturate': glassDesaturate,
+    'glass_adaptive_color': glassAdaptiveColor,
     'show_line_numbers': showLineNumbers,
     'recent_dirs': recentDirs,
     'video_positions': videoPositions,

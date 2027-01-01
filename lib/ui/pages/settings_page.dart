@@ -214,11 +214,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               SettingRow(
-                title: '动态去色',
-                subtitle: '玻璃显示区域对覆盖内容逐像素去色渲染',
+                title: '动态取色',
+                subtitle: '玻璃从覆盖内容中提取实际颜色进行渲染',
                 trailing: GlassSwitch(
-                  value: s.glassDesaturate,
-                  onChanged: _state.setGlassDesaturate,
+                  value: s.glassAdaptiveColor,
+                  onChanged: _state.setGlassAdaptiveColor,
                 ),
               ),
             ]),

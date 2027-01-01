@@ -7,9 +7,67 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import 'theme.dart';
 
+/// 动态取色：提取背景显示内容（背景图 / 背景色）的平均色，
+/// 供液态玻璃用实际覆盖内容的颜色渲染自身；结果按背景配置缓存
+class AdaptiveGlassTint {
+  AdaptiveGlassTint._();
+
+  static Color? _color;
+  static String _key = '';
+
+  static Color? get color => _color;
+
+  static Future<void> refresh() async {
+    final state = AppState.instance;
+    final path = state.backgroundImagePath;
+    var stamp = '';
+    try {
+      final f = File(path);
+      if (await f.exists()) {
+        stamp = (await f.lastModified()).millisecondsSinceEpoch.toString();
+      }
+    } catch (_) {}
+    final key = '${state.settings.background}|$stamp';
+    if (key == _key && _color != null) return;
+    _key = key;
+    final preset = BackgroundPreset
+        .colors[state.settings.background.clamp(
+          0,
+          BackgroundPreset.colors.length - 1,
+        )];
+    var color = preset;
+    if (path.isNotEmpty && stamp.isNotEmpty) {
+      try {
+        final bytes = await File(path).readAsBytes();
+        final codec = await ui.instantiateImageCodec(bytes, targetWidth: 24);
+        final frame = await codec.getNextFrame();
+        final data = await frame.image.toByteData(
+          format: ui.ImageByteFormat.rawStraightRgba,
+        );
+        frame.image.dispose();
+        final rgba = data?.buffer.asUint8List();
+        if (rgba != null && rgba.isNotEmpty) {
+          var r = 0, g = 0, b = 0, n = 0;
+          for (var i = 0; i + 3 < rgba.length; i += 4) {
+            final a = rgba[i + 3];
+            if (a < 8) continue;
+            r += rgba[i];
+            g += rgba[i + 1];
+            b += rgba[i + 2];
+            n++;
+          }
+          if (n > 0) {
+            color = Color.fromARGB(255, r ~/ n, g ~/ n, b ~/ n);
+          }
+        }
+      } catch (_) {}
+    }
+    _color = color;
+  }
+}
+
 /// 应用全局背景：背景图铺满覆盖（未设置时铺背景色预设）
-class AppBackground extends StatefulWidget {
-  const AppBackground({super.key, required this.child});
+class AppBackground extends StatefulWidget {  const AppBackground({super.key, required this.child});
 
   final Widget child;
 
@@ -51,6 +109,7 @@ class _AppBackgroundState extends State<AppBackground> {
     } catch (_) {}
     if (stamp == _stamp) return;
     _stamp = stamp;
+    AdaptiveGlassTint.refresh();
     if (stamp.isEmpty) {
       if (mounted) {
         setState(() {
