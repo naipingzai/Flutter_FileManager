@@ -483,6 +483,10 @@ class GlassNavLeading extends StatelessWidget {
 
 /// 统一顶栏：左侧 GlassNavLeading（返回 / 前进 / 多选退出），中间 GlassTitle，
 /// 右侧距屏幕 8px 的单个 GlassToolbar
+/// 顶部固定区（状态栏 + 玻璃顶栏）总高度：内容滚动时从其下方穿过
+double glassTopInset(BuildContext context) =>
+    MediaQuery.paddingOf(context).top + kToolbarHeight;
+
 class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   const GlassAppBar({
     super.key,

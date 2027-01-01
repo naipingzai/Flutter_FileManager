@@ -62,7 +62,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      extendBodyBehindAppBar: false,
+      extendBodyBehindAppBar: true,
       appBar: GlassAppBar(
         leading: [
           CompactIconButton(
@@ -159,7 +159,7 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
                     controller: _scrollCtrl,
                     padding: EdgeInsets.fromLTRB(
                       horizontalPadding,
-                      12 + MediaQuery.paddingOf(context).top,
+                      12 + glassTopInset(context),
                       horizontalPadding,
                       20 + MediaQuery.paddingOf(context).bottom,
                     ),

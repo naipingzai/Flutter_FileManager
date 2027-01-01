@@ -353,7 +353,7 @@ class _HomePageState extends State<HomePage> {
     final fileGroups = _fileGroups;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: false,
+      extendBodyBehindAppBar: true,
       appBar: GlassAppBar(
         actions: [
           CompactIconButton(
@@ -390,7 +390,12 @@ class _HomePageState extends State<HomePage> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(0, 8, 0, 16 + DockSpace.of(context)),
+              padding: EdgeInsets.fromLTRB(
+                0,
+                glassTopInset(context) + 8,
+                0,
+                16 + DockSpace.of(context),
+              ),
               sliver: SliverMainAxisGroup(
                 slivers: [
                   SliverToBoxAdapter(

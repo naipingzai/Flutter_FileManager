@@ -980,10 +980,10 @@ class FramedScrollArea extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // 顶部系统安全区已由页面级的 glassTopInset 统一处理，这里只留内框间距
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final top = MediaQuery.paddingOf(context).top;
     return Padding(
-      padding: EdgeInsets.fromLTRB(4, 4 + top, 4, 4 + bottom),
+      padding: EdgeInsets.fromLTRB(4, 4, 4, 4 + bottom),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

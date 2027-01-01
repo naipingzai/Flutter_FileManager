@@ -120,7 +120,7 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      extendBodyBehindAppBar: false,
+      extendBodyBehindAppBar: true,
       appBar: GlassAppBar(
         leading: [
           CompactIconButton(
@@ -164,9 +164,12 @@ class _DocumentViewerPageState extends State<DocumentViewerPage> {
             )
           : _content == null
           ? const CenteredLoadingBox(label: '正在提取文档文本…')
-          : FramedScrollArea(
-              controller: _scrollCtrl,
-              child: _documentBody(context),
+          : Padding(
+              padding: EdgeInsets.only(top: glassTopInset(context)),
+              child: FramedScrollArea(
+                controller: _scrollCtrl,
+                child: _documentBody(context),
+              ),
             ),
     );
   }

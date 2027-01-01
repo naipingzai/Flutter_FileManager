@@ -136,7 +136,7 @@ class _HexViewerPageState extends State<HexViewerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      extendBodyBehindAppBar: false,
+      extendBodyBehindAppBar: true,
       appBar: GlassAppBar(
         leading: [
           CompactIconButton(
@@ -186,10 +186,12 @@ class _HexViewerPageState extends State<HexViewerPage> {
           ? const Center(
               child: EmptyPlaceholder(icon: Icons.memory, text: '空文件'),
             )
-          : FramedScrollArea(
-              controller: _scrollCtrl,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
+          : Padding(
+              padding: EdgeInsets.only(top: glassTopInset(context)),
+              child: FramedScrollArea(
+                controller: _scrollCtrl,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
                   final scheme = Theme.of(context).colorScheme;
                   final width = constraints.maxWidth;
                   final rowStyle = const TextStyle(
@@ -310,6 +312,7 @@ class _HexViewerPageState extends State<HexViewerPage> {
                   );
                 },
               ),
+            ),
             ),
     );
   }

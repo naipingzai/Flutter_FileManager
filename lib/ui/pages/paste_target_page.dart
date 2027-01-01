@@ -149,7 +149,7 @@ class _PasteTargetPageState extends State<PasteTargetPage> {
   Widget build(BuildContext context) {
     final settings = _state.settings;
     final viewMode = _state.viewModeFor(_currentPath);
-    final topInset = 0.0;
+    final topInset = glassTopInset(context);
     return PopScope(
       canPop: _stack.length <= 1,
       onPopInvokedWithResult: (didPop, result) {
@@ -159,7 +159,7 @@ class _PasteTargetPageState extends State<PasteTargetPage> {
       child: AppBackground(
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          extendBodyBehindAppBar: false,
+          extendBodyBehindAppBar: true,
           appBar: GlassAppBar(
             leading: [
               CompactIconButton(

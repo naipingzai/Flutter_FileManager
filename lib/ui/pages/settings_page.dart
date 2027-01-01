@@ -64,7 +64,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        extendBodyBehindAppBar: false,
+        extendBodyBehindAppBar: true,
         appBar: GlassAppBar(
           leading: [
             CompactIconButton(
@@ -76,7 +76,12 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         body: ListView(
           controller: _scrollCtrl,
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + DockSpace.of(context)),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            glassTopInset(context) + 8,
+            16,
+            16 + DockSpace.of(context),
+          ),
           children: [
             _section(context, '外观', icon: Icons.palette_outlined, [
               SettingTile(

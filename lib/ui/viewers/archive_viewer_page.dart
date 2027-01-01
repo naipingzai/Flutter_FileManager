@@ -119,9 +119,9 @@ class _ArchiveViewerPageState extends State<ArchiveViewerPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final listTop = 8.0;
+    final listTop = glassTopInset(context) + 8;
     return Scaffold(
-      extendBodyBehindAppBar: false,
+      extendBodyBehindAppBar: true,
       appBar: GlassAppBar(
         leading: [
           CompactIconButton(

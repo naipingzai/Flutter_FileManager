@@ -939,7 +939,7 @@ class _MarkdownViewerPageState extends State<MarkdownViewerPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final media = MediaQuery.paddingOf(context);
-    final contentTop = 12.0;
+    final contentTop = glassTopInset(context);
     return PopScope(
       canPop: !_dirty || _allowPop,
       onPopInvokedWithResult: (didPop, result) {
@@ -958,7 +958,7 @@ class _MarkdownViewerPageState extends State<MarkdownViewerPage> {
         child: Focus(
           autofocus: true,
           child: Scaffold(
-            extendBodyBehindAppBar: false,
+            extendBodyBehindAppBar: true,
             appBar: GlassAppBar(
               leading: [
                 CompactIconButton(

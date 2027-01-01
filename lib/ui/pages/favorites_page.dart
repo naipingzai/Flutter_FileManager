@@ -194,11 +194,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
   @override
   Widget build(BuildContext context) {
     final favorites = _state.favorites;
-    final listTop = 8.0;
+    final listTop = glassTopInset(context) + 8;
     final settings = _state.settings;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: false,
+      extendBodyBehindAppBar: true,
       appBar: GlassAppBar(
         actions: [
           if (_missing.isNotEmpty)
@@ -213,6 +213,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
       ),
       body: favorites.isEmpty
           ? ListView(
+              padding: EdgeInsets.only(top: glassTopInset(context)),
               children: const [
                 SizedBox(height: 180),
                 EmptyPlaceholder(

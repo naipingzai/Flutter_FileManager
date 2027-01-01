@@ -371,10 +371,10 @@ class _RecyclePageState extends State<RecyclePage> {
     final scheme = Theme.of(context).colorScheme;
     final settings = _state.settings;
     final entries = _sortedEntries();
-    final listTop = 8.0;
+    final listTop = glassTopInset(context) + 8;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: false,
+      extendBodyBehindAppBar: true,
       appBar: GlassAppBar(
         title: _selecting ? '已选 ${_selected.length} 项' : null,
         leading: _selecting
@@ -418,6 +418,7 @@ class _RecyclePageState extends State<RecyclePage> {
           ? const CenteredLoadingBox(label: '正在读取回收站…')
           : entries.isEmpty
           ? ListView(
+              padding: EdgeInsets.only(top: glassTopInset(context)),
               children: const [
                 SizedBox(height: 180),
                 EmptyPlaceholder(

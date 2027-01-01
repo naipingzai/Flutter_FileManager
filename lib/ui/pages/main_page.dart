@@ -89,7 +89,7 @@ class _MainPageState extends State<MainPage> {
       },
       child: AppBackground(
         child: SafeArea(
-          top: true,
+          top: false,
           bottom: false,
           child: Stack(
             children: [

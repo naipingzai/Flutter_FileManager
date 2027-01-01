@@ -176,7 +176,7 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final topInset = 0.0;
+    final topInset = glassTopInset(context);
     final settings = AppState.instance.settings;
     final scopeLabel = FileService.displayPath(
       widget.rootPath,
@@ -185,7 +185,7 @@ class _SearchPageState extends State<SearchPage> {
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        extendBodyBehindAppBar: false,
+        extendBodyBehindAppBar: true,
         appBar: GlassAppBar(
           leading: [
             CompactIconButton(

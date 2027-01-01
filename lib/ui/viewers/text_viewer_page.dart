@@ -242,7 +242,7 @@ class _TextViewerPageState extends State<TextViewerPage> {
         child: Focus(
           autofocus: true,
           child: Scaffold(
-            extendBodyBehindAppBar: false,
+            extendBodyBehindAppBar: true,
             appBar: GlassAppBar(
               leading: [
                 CompactIconButton(
@@ -781,9 +781,11 @@ class _TextViewerPageState extends State<TextViewerPage> {
 
   Widget _editorView(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return FramedScrollArea(
-      controller: _scrollCtrl,
-      child: Column(
+    return Padding(
+      padding: EdgeInsets.only(top: glassTopInset(context)),
+      child: FramedScrollArea(
+        controller: _scrollCtrl,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_truncated)
@@ -855,6 +857,7 @@ class _TextViewerPageState extends State<TextViewerPage> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

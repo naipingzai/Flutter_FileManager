@@ -193,7 +193,7 @@ class _WaterfallPageState extends State<WaterfallPage> {
     return AppBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        extendBodyBehindAppBar: false,
+        extendBodyBehindAppBar: true,
         appBar: GlassAppBar(
           leading: [
             CompactIconButton(
@@ -217,7 +217,12 @@ class _WaterfallPageState extends State<WaterfallPage> {
                     controller: _scrollCtrl,
                     child: ListView.builder(
                       controller: _scrollCtrl,
-                      padding: EdgeInsets.fromLTRB(4, 8.0, 4, 20),
+                      padding: EdgeInsets.fromLTRB(
+                        4,
+                        glassTopInset(context) + 8,
+                        4,
+                        20,
+                      ),
                       itemCount: rows.length,
                       itemBuilder: (context, i) => _row(context, rows[i]),
                     ),

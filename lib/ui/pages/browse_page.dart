@@ -350,7 +350,7 @@ class _BrowsePageState extends State<BrowsePage> {
   Widget build(BuildContext context) {
     final settings = _state.settings;
     final scheme = Theme.of(context).colorScheme;
-    final topInset = 0.0;
+    final topInset = glassTopInset(context);
     final showCrumb = settings.showBreadcrumb;
     final crumbTop = topInset + 4;
     var listTop = topInset + 8;
@@ -381,7 +381,7 @@ class _BrowsePageState extends State<BrowsePage> {
         autofocus: true,
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          extendBodyBehindAppBar: false,
+          extendBodyBehindAppBar: true,
           floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           floatingActionButton: Padding(
             padding: EdgeInsets.only(bottom: DockSpace.of(context)),

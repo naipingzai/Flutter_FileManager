@@ -21,10 +21,10 @@ class TaskCenterPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final center = TaskCenter.instance;
-    final listTop = 8.0;
+    final listTop = glassTopInset(context) + 8;
     return AppBackground(
       child: Scaffold(
-        extendBodyBehindAppBar: false,
+        extendBodyBehindAppBar: true,
         appBar: GlassAppBar(
           leading: [
             CompactIconButton(
@@ -125,10 +125,10 @@ class HistoryPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final history = OperationHistory.instance;
-    final listTop = 8.0;
+    final listTop = glassTopInset(context) + 8;
     return AppBackground(
       child: Scaffold(
-        extendBodyBehindAppBar: false,
+        extendBodyBehindAppBar: true,
         appBar: GlassAppBar(
           leading: [
             CompactIconButton(
@@ -269,10 +269,10 @@ class _CleanupPageState extends State<CleanupPage> {
 
   @override
   Widget build(BuildContext context) {
-    final listTop = 8.0;
+    final listTop = glassTopInset(context) + 8;
     return AppBackground(
       child: Scaffold(
-        extendBodyBehindAppBar: false,
+        extendBodyBehindAppBar: true,
         appBar: GlassAppBar(
           leading: [
             CompactIconButton(
