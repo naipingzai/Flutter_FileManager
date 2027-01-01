@@ -707,10 +707,6 @@ class _BrowsePageState extends State<BrowsePage> {
           _entryMenuPopup.close();
           _confirmDelete([e]);
         }, color: scheme.error),
-        _menuItem(context, Icons.info_outline, '属性', () {
-          _entryMenuPopup.close();
-          _showFileInfo(context, e);
-        }),
         _menuItem(context, Icons.drive_file_rename_outline, '重命名', () {
           _entryMenuPopup.close();
           _renameEntry(e);
@@ -740,6 +736,10 @@ class _BrowsePageState extends State<BrowsePage> {
         _menuItem(context, Icons.folder_zip_outlined, '创建压缩包', () {
           _entryMenuPopup.close();
           _createArchive([e]);
+        }),
+        _menuItem(context, Icons.info_outline, '属性', () {
+          _entryMenuPopup.close();
+          _showFileInfo(context, e);
         }),
       ],
     );

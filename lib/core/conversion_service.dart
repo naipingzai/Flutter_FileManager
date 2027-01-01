@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
@@ -60,6 +60,11 @@ class ConversionService {
   ];
 
   static bool get _hasFfmpeg => !Platform.isAndroid && !Platform.isIOS;
+  static bool get _isMobile => Platform.isAndroid || Platform.isIOS;
+
+  /// 移动端无损重封装目标：视频→MP4、提取音轨→M4A（系统 MediaMuxer）
+  static const _mobileVideoTargets = ['mp4', 'm4a'];
+  static const _mobileAudioTargets = ['m4a'];
 
   static bool _sameFormat(String a, String b) {
     if (a == b) return true;
@@ -74,11 +79,17 @@ class ConversionService {
       if (FileTypes.isSvg(ext) && !_hasFfmpeg) return const [];
       return imageTargets.where((t) => !_sameFormat(ext, t)).toList();
     }
-    if (!_hasFfmpeg) return const [];
+    if (!_hasFfmpeg && !_isMobile) return const [];
     if (FileTypes.isVideo(ext)) {
+      if (_isMobile) {
+        return _mobileVideoTargets.where((t) => t != ext).toList();
+      }
       return videoTargets.where((t) => t != ext).toList();
     }
     if (FileTypes.isAudio(ext)) {
+      if (_isMobile) {
+        return _mobileAudioTargets.where((t) => t != ext).toList();
+      }
       return audioTargets.where((t) => t != ext).toList();
     }
     return const [];
@@ -132,15 +143,23 @@ class ConversionService {
       return dest;
     }
 
-    if ((FileTypes.isVideo(ext) || FileTypes.isAudio(ext)) && _hasFfmpeg) {
-      await _runFfmpeg(
-        path,
-        dest,
-        normalizedTarget,
-        lossless: lossless,
-        audioOnly:
-            FileTypes.isAudio(ext) || audioTargets.contains(normalizedTarget),
-      );
+    if (FileTypes.isVideo(ext) || FileTypes.isAudio(ext)) {
+      final mobileTarget =
+          _isMobile && (normalizedTarget == 'mp4' || normalizedTarget == 'm4a');
+      if (mobileTarget) {
+        await _convertMobile(path, dest, normalizedTarget);
+      } else if (_hasFfmpeg) {
+        await _runFfmpeg(
+          path,
+          dest,
+          normalizedTarget,
+          lossless: lossless,
+          audioOnly:
+              FileTypes.isAudio(ext) || audioTargets.contains(normalizedTarget),
+        );
+      } else {
+        throw ConversionException('当前平台不支持该目标格式');
+      }
       onProgress?.call(1, 1);
       FileService.invalidateDir(dir);
       OperationHistory.instance.record(
@@ -156,6 +175,25 @@ class ConversionService {
     }
 
     throw ConversionException('该文件类型暂不支持格式转换');
+  }
+
+  static const _mediaChannel = MethodChannel('flutter_filemanager/media');
+
+  /// 移动端无损重封装：视频→MP4、提取音轨→M4A（原生 MediaExtractor/MediaMuxer）
+  static Future<void> _convertMobile(
+    String path,
+    String dest,
+    String target,
+  ) async {
+    try {
+      await _mediaChannel.invokeMethod('convertMedia', {
+        'path': path,
+        'dest': dest,
+        'target': target,
+      });
+    } on PlatformException catch (e) {
+      throw ConversionException(e.message ?? '转换失败');
+    }
   }
 
   static Future<void> _runFfmpeg(

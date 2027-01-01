@@ -4,7 +4,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
@@ -14,13 +18,93 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        // 存储权限：查询并跳转"所有文件访问"系统设置页
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flutter_filemanager/storage")
+        // 媒体无损转换：MediaExtractor 解封装 + MediaMuxer 重封装（视频→MP4 / 提取音轨→M4A）
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flutter_filemanager/media")
             .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "convertMedia" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        val dest = call.argument<String>("dest") ?: ""
+                        val target = call.argument<String>("target") ?: "mp4"
+                        Thread {
+                            var extractor: MediaExtractor? = null
+                            var muxer: MediaMuxer? = null
+                            try {
+                                extractor = MediaExtractor()
+                                extractor.setDataSource(path)
+                                muxer = MediaMuxer(
+                                    dest, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                                val trackMap = ArrayList<Pair<Int, Int>>()
+                                var rotation = 0
+                                for (i in 0 until extractor.trackCount) {
+                                    val format = extractor.getTrackFormat(i)
+                                    val mime = format.getString(MediaFormat.KEY_MIME)
+                                        ?: continue
+                                    val isVideo = mime.startsWith("video/")
+                                    val isAudio = mime.startsWith("audio/")
+                                    if (!isVideo && !isAudio) continue
+                                    if (target == "m4a" && !isAudio) continue
+                                    if (isAudio && target == "m4a" &&
+                                        mime != MediaFormat.MIMETYPE_AUDIO_AAC) {
+                                        throw IllegalArgumentException(
+                                            "音轨编码不是 AAC，无法无损封装为 M4A")
+                                    }
+                                    if (isVideo && format.containsKey("rotation-degrees")) {
+                                        rotation = format.getInteger("rotation-degrees")
+                                    }
+                                    extractor.selectTrack(i)
+                                    trackMap.add(Pair(i, muxer.addTrack(format)))
+                                }
+                                if (trackMap.isEmpty()) {
+                                    throw IllegalArgumentException("文件中没有可封装的媒体轨道")
+                                }
+                                if (rotation != 0) muxer.setOrientationHint(rotation)
+                                val buf = ByteBuffer.allocateDirect(1 shl 21)
+                                val info = MediaCodec.BufferInfo()
+                                muxer.start()
+                                for ((src, dst) in trackMap) {
+                                    extractor.selectTrack(src)
+                                    extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                                    while (true) {
+                                        info.offset = 0
+                                        info.size = extractor.readSampleData(buf, 0)
+                                        if (info.size < 0) break
+                                        info.presentationTimeUs = extractor.sampleTime
+                                        info.flags =
+                                            if (extractor.sampleFlags and
+                                                MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
+                                                MediaCodec.BUFFER_FLAG_KEY_FRAME
+                                            } else {
+                                                0
+                                            }
+                                        muxer.writeSampleData(dst, buf, info)
+                                        extractor.advance()
+                                    }
+                                }
+                                muxer.stop()
+                                runOnUiThread { result.success(dest) }
+                            } catch (e: Exception) {
+                                val f = File(dest)
+                                if (f.exists()) f.delete()
+                                runOnUiThread {
+                                    result.error("convert", e.message ?: "转换失败", null)
+                                }
+                            } finally {
+                                try { extractor?.release() } catch (_: Exception) {}
+                                try { muxer?.release() } catch (_: Exception) {}
+                            }
+                        }.start()
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // 存储权限：查询并跳转"所有文件访问"系统设置页
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flutter_filemanager/storage")            .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "hasAllFilesAccess" ->
                         result.success(Environment.isExternalStorageManager())
