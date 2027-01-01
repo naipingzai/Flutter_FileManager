@@ -191,19 +191,18 @@ class _VideoSeekControlsState extends State<VideoSeekControls> {
             builder: (context, durSnap) {
               final durMs =
                   (durSnap.data ?? widget.player.state.duration).inMilliseconds;
-              final maxMs = durMs > 0 ? durMs : 1;
+              // 媒体时长就绪后才允许显示与拖动进度；未就绪时保持空进度状态
+              final ready = durMs > 0;
               return StreamBuilder<Duration>(
                 stream: widget.player.stream.position,
                 builder: (context, posSnap) {
-                  final posMs =
-                      (_dragMs ??
+                  final posMs = ready
+                      ? (_dragMs ??
                               (posSnap.data ?? widget.player.state.position)
                                   .inMilliseconds)
-                          .clamp(0, maxMs)
-                          .toInt();
-                  // 时长未就绪（媒体尚未解析完成）：滑杆禁用并归零，
-                  // 避免时长到达前进度条显示到最大值来回跳变
-                  final ready = durMs > 0;
+                          .clamp(0, durMs)
+                          .toInt()
+                      : 0;
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -217,7 +216,7 @@ class _VideoSeekControlsState extends State<VideoSeekControls> {
                               child: SizedBox(
                                 width: _showMs ? 68 : 42,
                                 child: Text(
-                                  _formatMs(posMs),
+                                  ready ? _formatMs(posMs) : '--:--',
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: fg.withValues(alpha: .85),
@@ -246,9 +245,9 @@ class _VideoSeekControlsState extends State<VideoSeekControls> {
                                 overlayColor: fg.withValues(alpha: .14),
                               ),
                               child: Slider(
-                                value: ready ? posMs.toDouble() : 0,
+                                value: posMs.toDouble(),
                                 min: 0,
-                                max: ready ? maxMs.toDouble() : 1,
+                                max: ready ? durMs.toDouble() : 1,
                                 onChanged: ready
                                     ? (v) {
                                         _poke();
