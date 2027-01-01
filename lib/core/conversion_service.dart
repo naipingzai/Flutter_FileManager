@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/services.dart';
+import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new/return_code.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
@@ -59,13 +61,9 @@ class ConversionService {
     'opus',
   ];
 
-  static bool get _hasFfmpeg => !Platform.isAndroid && !Platform.isIOS;
+  /// 桌面端使用系统 ffmpeg；移动端内置 ffmpeg（ffmpeg_kit_flutter_new）
+  static bool get _hasFfmpeg => true;
   static bool get _isMobile => Platform.isAndroid || Platform.isIOS;
-
-  /// 移动端目标：视频→MP4（兼容编码直封装，不兼容自动硬转码）/M4A/WAV 音轨提取；
-  /// 音频→M4A/WAV
-  static const _mobileVideoTargets = ['mp4', 'm4a', 'wav'];
-  static const _mobileAudioTargets = ['m4a', 'wav'];
 
   static bool _sameFormat(String a, String b) {
     if (a == b) return true;
@@ -80,17 +78,10 @@ class ConversionService {
       if (FileTypes.isSvg(ext) && !_hasFfmpeg) return const [];
       return imageTargets.where((t) => !_sameFormat(ext, t)).toList();
     }
-    if (!_hasFfmpeg && !_isMobile) return const [];
     if (FileTypes.isVideo(ext)) {
-      if (_isMobile) {
-        return _mobileVideoTargets.where((t) => t != ext).toList();
-      }
       return videoTargets.where((t) => t != ext).toList();
     }
     if (FileTypes.isAudio(ext)) {
-      if (_isMobile) {
-        return _mobileAudioTargets.where((t) => t != ext).toList();
-      }
       return audioTargets.where((t) => t != ext).toList();
     }
     return const [];
@@ -145,13 +136,15 @@ class ConversionService {
     }
 
     if (FileTypes.isVideo(ext) || FileTypes.isAudio(ext)) {
-      final mobileTarget = _isMobile &&
+      // 移动端优先走原生无损通道（mp4/m4a/wav 直封装，秒转）；
+      // 其余目标走内置 ffmpeg 转码，能力与桌面端一致
+      final nativeTarget = _isMobile &&
           (normalizedTarget == 'mp4' ||
               normalizedTarget == 'm4a' ||
               normalizedTarget == 'wav');
-      if (mobileTarget) {
+      if (nativeTarget) {
         await _convertMobile(path, dest, normalizedTarget);
-      } else if (_hasFfmpeg) {
+      } else {
         await _runFfmpeg(
           path,
           dest,
@@ -160,8 +153,6 @@ class ConversionService {
           audioOnly:
               FileTypes.isAudio(ext) || audioTargets.contains(normalizedTarget),
         );
-      } else {
-        throw ConversionException('当前平台不支持该目标格式');
       }
       onProgress?.call(1, 1);
       FileService.invalidateDir(dir);
@@ -229,6 +220,25 @@ class ConversionService {
       if (wavTarget) args.addAll(['-c:a', 'pcm_s16le']);
     }
     args.add(dest);
+    if (_isMobile) {
+      // Android / iOS：内置 ffmpeg（ffmpeg_kit_flutter_new），与桌面同一套参数
+      final session = await FFmpegKit.executeWithArguments(args);
+      final code = await session.getReturnCode();
+      if (!ReturnCode.isSuccess(code)) {
+        final logs = await session.getAllLogsAsString();
+        final msg = (logs ?? '').trim();
+        final partial = File(dest);
+        if (partial.existsSync()) {
+          try {
+            partial.deleteSync();
+          } catch (_) {}
+        }
+        throw ConversionException(
+          msg.isEmpty ? '内置 ffmpeg 转换失败' : '转换失败：$msg',
+        );
+      }
+      return;
+    }
     try {
       final result = await Process.run('ffmpeg', args);
       if (result.exitCode != 0 || !File(dest).existsSync()) {
