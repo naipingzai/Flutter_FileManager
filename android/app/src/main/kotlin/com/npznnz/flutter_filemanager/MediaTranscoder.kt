@@ -126,28 +126,28 @@ object MediaTranscoder {
             val byteRate = sampleRate * blockAlign
             raf.seek(0)
             raf.write("RIFF".toByteArray(Charsets.US_ASCII))
-            raf.writeLeInt(36 + pcmBytes)
+            raf.writeLeInt((36 + pcmBytes).toInt())
             raf.write("WAVE".toByteArray(Charsets.US_ASCII))
             raf.write("fmt ".toByteArray(Charsets.US_ASCII))
             raf.writeLeInt(16)
             raf.writeLeShort(1) // PCM
-            raf.writeLeShort(channels.toShort())
+            raf.writeLeShort(channels)
             raf.writeLeInt(sampleRate)
             raf.writeLeInt(byteRate)
-            raf.writeLeShort(blockAlign.toShort())
+            raf.writeLeShort(blockAlign)
             raf.writeLeShort(16) // bits per sample
             raf.write("data".toByteArray(Charsets.US_ASCII))
-            raf.writeLeInt(pcmBytes)
+            raf.writeLeInt(pcmBytes.toInt())
         } finally {
             raf.close()
         }
     }
 
-    private fun RandomAccessFile.writeLeInt(v: Long) {
-        write(v.toInt() and 0xFF)
-        write((v shr 8).toInt() and 0xFF)
-        write((v shr 16).toInt() and 0xFF)
-        write((v shr 24).toInt() and 0xFF)
+    private fun RandomAccessFile.writeLeInt(v: Int) {
+        write(v and 0xFF)
+        write((v shr 8) and 0xFF)
+        write((v shr 16) and 0xFF)
+        write((v shr 24) and 0xFF)
     }
 
     private fun RandomAccessFile.writeLeShort(v: Int) {
