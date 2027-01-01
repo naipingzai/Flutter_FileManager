@@ -32,66 +32,16 @@ class MainActivity : FlutterActivity() {
                         val dest = call.argument<String>("dest") ?: ""
                         val target = call.argument<String>("target") ?: "mp4"
                         Thread {
-                            var extractor: MediaExtractor? = null
-                            var muxer: MediaMuxer? = null
-                            var pfd: ParcelFileDescriptor? = null
                             try {
-                                pfd = ParcelFileDescriptor.open(
-                                    File(path), ParcelFileDescriptor.MODE_READ_ONLY)
-                                extractor = MediaExtractor()
-                                // 路径方式在部分文件上会 "failed to instantiate extractor"，
-                                // 改用文件描述符
-                                extractor.setDataSource(pfd.fileDescriptor)
-                                muxer = MediaMuxer(
-                                    dest, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                                val trackMap = ArrayList<Pair<Int, Int>>()
-                                var rotation = 0
-                                for (i in 0 until extractor.trackCount) {
-                                    val format = extractor.getTrackFormat(i)
-                                    val mime = format.getString(MediaFormat.KEY_MIME)
-                                        ?: continue
-                                    val isVideo = mime.startsWith("video/")
-                                    val isAudio = mime.startsWith("audio/")
-                                    if (!isVideo && !isAudio) continue
-                                    if (target == "m4a" && !isAudio) continue
-                                    if (isAudio && target == "m4a" &&
-                                        mime != MediaFormat.MIMETYPE_AUDIO_AAC) {
+                                if (isFlvFile(path)) {
+                                    if (target != "mp4") {
                                         throw IllegalArgumentException(
-                                            "音轨编码不是 AAC，无法无损封装为 M4A")
+                                            "FLV 仅支持转换为 MP4")
                                     }
-                                    if (isVideo && format.containsKey("rotation-degrees")) {
-                                        rotation = format.getInteger("rotation-degrees")
-                                    }
-                                    extractor.selectTrack(i)
-                                    trackMap.add(Pair(i, muxer.addTrack(format)))
+                                    remuxFlv(path, dest)
+                                } else {
+                                    remuxWithExtractor(path, dest, target)
                                 }
-                                if (trackMap.isEmpty()) {
-                                    throw IllegalArgumentException("文件中没有可封装的媒体轨道")
-                                }
-                                if (rotation != 0) muxer.setOrientationHint(rotation)
-                                val buf = ByteBuffer.allocateDirect(1 shl 21)
-                                val info = MediaCodec.BufferInfo()
-                                muxer.start()
-                                for ((src, dst) in trackMap) {
-                                    extractor.selectTrack(src)
-                                    extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                                    while (true) {
-                                        info.offset = 0
-                                        info.size = extractor.readSampleData(buf, 0)
-                                        if (info.size < 0) break
-                                        info.presentationTimeUs = extractor.sampleTime
-                                        info.flags =
-                                            if (extractor.sampleFlags and
-                                                MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
-                                                MediaCodec.BUFFER_FLAG_KEY_FRAME
-                                            } else {
-                                                0
-                                            }
-                                        muxer.writeSampleData(dst, buf, info)
-                                        extractor.advance()
-                                    }
-                                }
-                                muxer.stop()
                                 runOnUiThread { result.success(dest) }
                             } catch (e: Exception) {
                                 val f = File(dest)
@@ -99,10 +49,6 @@ class MainActivity : FlutterActivity() {
                                 runOnUiThread {
                                     result.error("convert", e.message ?: "转换失败", null)
                                 }
-                            } finally {
-                                try { extractor?.release() } catch (_: Exception) {}
-                                try { muxer?.release() } catch (_: Exception) {}
-                                try { pfd?.close() } catch (_: Exception) {}
                             }
                         }.start()
                     }
@@ -110,7 +56,8 @@ class MainActivity : FlutterActivity() {
                 }
             }
         // 存储权限：查询并跳转"所有文件访问"系统设置页
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flutter_filemanager/storage")            .setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flutter_filemanager/storage")
+            .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "hasAllFilesAccess" ->
                         result.success(Environment.isExternalStorageManager())
@@ -276,5 +223,261 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun isFlvFile(path: String): Boolean {
+        return try {
+            val f = RandomAccessFile(path, "r")
+            val header = ByteArray(3)
+            f.readFully(header)
+            f.close()
+            header[0] == 'F'.code.toByte() &&
+                header[1] == 'L'.code.toByte() &&
+                header[2] == 'V'.code.toByte()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** 通用容器重封装：MediaExtractor 解封装 + MediaMuxer 重封装（MP4/MKV/WebM/TS 等） */
+    private fun remuxWithExtractor(path: String, dest: String, target: String) {
+        var extractor: MediaExtractor? = null
+        var muxer: MediaMuxer? = null
+        var pfd: ParcelFileDescriptor? = null
+        try {
+            pfd = ParcelFileDescriptor.open(
+                File(path), ParcelFileDescriptor.MODE_READ_ONLY)
+            extractor = MediaExtractor()
+            extractor.setDataSource(pfd.fileDescriptor)
+            muxer = MediaMuxer(
+                dest, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val trackMap = ArrayList<Pair<Int, Int>>()
+            var rotation = 0
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                val mime = format.getString(MediaFormat.KEY_MIME)
+                    ?: continue
+                val isVideo = mime.startsWith("video/")
+                val isAudio = mime.startsWith("audio/")
+                if (!isVideo && !isAudio) continue
+                if (target == "m4a" && !isAudio) continue
+                if (isAudio && target == "m4a" &&
+                    mime != MediaFormat.MIMETYPE_AUDIO_AAC) {
+                    throw IllegalArgumentException(
+                        "音轨编码不是 AAC，无法无损封装为 M4A")
+                }
+                if (isVideo && format.containsKey("rotation-degrees")) {
+                    rotation = format.getInteger("rotation-degrees")
+                }
+                extractor.selectTrack(i)
+                trackMap.add(Pair(i, muxer.addTrack(format)))
+            }
+            if (trackMap.isEmpty()) {
+                throw IllegalArgumentException("文件中没有可封装的媒体轨道")
+            }
+            if (rotation != 0) muxer.setOrientationHint(rotation)
+            val buf = ByteBuffer.allocateDirect(1 shl 21)
+            val info = MediaCodec.BufferInfo()
+            muxer.start()
+            for ((src, dst) in trackMap) {
+                extractor.selectTrack(src)
+                extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                while (true) {
+                    info.offset = 0
+                    info.size = extractor.readSampleData(buf, 0)
+                    if (info.size < 0) break
+                    info.presentationTimeUs = extractor.sampleTime
+                    info.flags =
+                        if (extractor.sampleFlags and
+                            MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
+                            MediaCodec.BUFFER_FLAG_KEY_FRAME
+                        } else {
+                            0
+                        }
+                    muxer.writeSampleData(dst, buf, info)
+                    extractor.advance()
+                }
+            }
+            muxer.stop()
+        } finally {
+            try { extractor?.release() } catch (_: Exception) {}
+            try { muxer?.release() } catch (_: Exception) {}
+            try { pfd?.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun u24(b: ByteArray, off: Int): Int =
+        ((b[off].toInt() and 0xFF) shl 16) or
+            ((b[off + 1].toInt() and 0xFF) shl 8) or
+            (b[off + 2].toInt() and 0xFF)
+
+    private fun readFully(input: java.io.InputStream, buf: ByteArray): Boolean {
+        var off = 0
+        while (off < buf.size) {
+            val n = input.read(buf, off, buf.size - off)
+            if (n < 0) return false
+            off += n
+        }
+        return true
+    }
+
+    /**
+     * FLV → MP4 无损重封装：Android 系统 MediaExtractor 不支持 FLV 容器，
+     * 这里自行解析 FLV tag。H.264 的 AVCC 裸流与 AAC 的 ASC 配置
+     * 与 MP4 封装所需格式一致，可直接写入 MediaMuxer。
+     */
+    private fun remuxFlv(path: String, dest: String) {
+        val input = java.io.BufferedInputStream(
+            java.io.FileInputStream(path), 1 shl 16)
+        var muxer: MediaMuxer? = null
+        try {
+            val header = ByteArray(9)
+            if (!readFully(input, header) || !isFlvFile(path)) {
+                throw IllegalArgumentException("不是有效的 FLV 文件")
+            }
+            val dataOffset = ((header[5].toInt() and 0xFF) shl 24) or
+                ((header[6].toInt() and 0xFF) shl 16) or
+                ((header[7].toInt() and 0xFF) shl 8) or
+                (header[8].toInt() and 0xFF)
+            var toSkip = dataOffset - 9L
+            while (toSkip > 0) {
+                val skipped = input.skip(toSkip)
+                if (skipped <= 0) break
+                toSkip -= skipped
+            }
+
+            val tagHeader = ByteArray(11)
+            var videoTrack = -1
+            var audioTrack = -1
+            var videoCsd: ByteArray? = null
+            var audioCsd: ByteArray? = null
+            var videoWidth = 1920
+            var videoHeight = 1080
+            var started = false
+
+            // 第一遍：收集编码配置（H.264 SPS/PPS、AAC ASC），创建轨道
+            val pass1 = java.io.BufferedInputStream(
+                java.io.FileInputStream(path), 1 shl 16)
+            try {
+                val h1 = ByteArray(9)
+                if (readFully(pass1, h1)) {
+                    var skip = dataOffset - 9L
+                    while (skip > 0) {
+                        val s = pass1.skip(skip)
+                        if (s <= 0) break
+                        skip -= s
+                    }
+                    while (readFully(pass1, ByteArray(4))) {
+                        if (!readFully(pass1, tagHeader)) break
+                        val type = tagHeader[0].toInt() and 0xFF
+                        val size = u24(tagHeader, 1)
+                        if (size <= 0) break
+                        val payload = ByteArray(size)
+                        if (!readFully(pass1, payload)) break
+                        if (type == 9 && payload.isNotEmpty()) {
+                            val codec = payload[0].toInt() and 0x0F
+                            val packetType = if (payload.size > 1)
+                                payload[1].toInt() and 0xFF else -1
+                            if (codec == 7 && packetType == 0 && payload.size > 5) {
+                                videoCsd = payload.copyOfRange(5, payload.size)
+                            }
+                        } else if (type == 8 && payload.size > 1) {
+                            val soundFormat = (payload[0].toInt() shr 4) and 0x0F
+                            val aacPacketType = payload[1].toInt() and 0xFF
+                            if (soundFormat == 10 && aacPacketType == 0 &&
+                                payload.size > 2) {
+                                audioCsd = payload.copyOfRange(2, payload.size)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                try { pass1.close() } catch (_: Exception) {}
+            }
+            if (videoCsd == null && audioCsd == null) {
+                throw IllegalArgumentException(
+                    "FLV 中未找到 H.264 / AAC 编码配置，仅支持 H.264+AAC 的 FLV")
+            }
+            muxer = MediaMuxer(
+                dest, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            if (videoCsd != null) {
+                val format = MediaFormat.createVideoFormat(
+                    MediaFormat.MIMETYPE_VIDEO_AVC, videoWidth, videoHeight)
+                format.setByteBuffer(
+                    "csd-0", ByteBuffer.wrap(videoCsd))
+                videoTrack = muxer.addTrack(format)
+            }
+            if (audioCsd != null) {
+                val format = MediaFormat.createAudioFormat(
+                    MediaFormat.MIMETYPE_AUDIO_AAC, 44100, 2)
+                format.setByteBuffer(
+                    "csd-0", ByteBuffer.wrap(audioCsd))
+                audioTrack = muxer.addTrack(format)
+            }
+            muxer.start()
+            started = true
+
+            // 第二遍：逐 tag 写入样本
+            val info = MediaCodec.BufferInfo()
+            while (readFully(input, ByteArray(4))) {
+                if (!readFully(input, tagHeader)) break
+                val type = tagHeader[0].toInt() and 0xFF
+                val size = u24(tagHeader, 1)
+                if (size <= 0) break
+                val tsMs = ((tagHeader[7].toInt() and 0xFF) shl 24) or
+                    ((tagHeader[4].toInt() and 0xFF) shl 16) or
+                    ((tagHeader[5].toInt() and 0xFF) shl 8) or
+                    (tagHeader[6].toInt() and 0xFF)
+                val payload = ByteArray(size)
+                if (!readFully(input, payload)) break
+                when (type) {
+                    9 -> {
+                        if (payload.isEmpty() || videoTrack < 0) continue
+                        val frameType = (payload[0].toInt() shr 4) and 0x0F
+                        val codec = payload[0].toInt() and 0x0F
+                        if (codec != 7 || payload.size <= 5) continue
+                        val packetType = payload[1].toInt() and 0xFF
+                        if (packetType != 1) continue
+                        val data = payload.copyOfRange(5, payload.size)
+                        info.offset = 0
+                        info.size = data.size
+                        info.presentationTimeUs = tsMs * 1000L
+                        info.flags =
+                            if (frameType == 1) {
+                                MediaCodec.BUFFER_FLAG_KEY_FRAME
+                            } else {
+                                0
+                            }
+                        muxer.writeSampleData(
+                            videoTrack, ByteBuffer.wrap(data), info)
+                    }
+                    8 -> {
+                        if (payload.size <= 2 || audioTrack < 0) continue
+                        val soundFormat = (payload[0].toInt() shr 4) and 0x0F
+                        val aacPacketType = payload[1].toInt() and 0xFF
+                        if (soundFormat != 10 || aacPacketType != 1) continue
+                        val data = payload.copyOfRange(2, payload.size)
+                        info.offset = 0
+                        info.size = data.size
+                        info.presentationTimeUs = tsMs * 1000L
+                        info.flags = 0
+                        muxer.writeSampleData(
+                            audioTrack, ByteBuffer.wrap(data), info)
+                    }
+                }
+            }
+            muxer.stop()
+        } catch (e: Exception) {
+            if (muxer != null) {
+                try { muxer.release() } catch (_: Exception) {}
+                muxer = null
+            }
+            throw e
+        } finally {
+            try { input.close() } catch (_: Exception) {}
+            if (muxer != null) {
+                try { muxer.release() } catch (_: Exception) {}
+            }
+        }
     }
 }
