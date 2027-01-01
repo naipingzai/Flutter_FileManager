@@ -201,6 +201,9 @@ class _VideoSeekControlsState extends State<VideoSeekControls> {
                                   .inMilliseconds)
                           .clamp(0, maxMs)
                           .toInt();
+                  // 时长未就绪（媒体尚未解析完成）：滑杆禁用并归零，
+                  // 避免时长到达前进度条显示到最大值来回跳变
+                  final ready = durMs > 0;
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -243,10 +246,10 @@ class _VideoSeekControlsState extends State<VideoSeekControls> {
                                 overlayColor: fg.withValues(alpha: .14),
                               ),
                               child: Slider(
-                                value: posMs.toDouble(),
+                                value: ready ? posMs.toDouble() : 0,
                                 min: 0,
-                                max: maxMs.toDouble(),
-                                onChanged: durMs > 0
+                                max: ready ? maxMs.toDouble() : 1,
+                                onChanged: ready
                                     ? (v) {
                                         _poke();
                                         setState(() => _dragMs = v);

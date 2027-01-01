@@ -35,6 +35,9 @@ class MediaFeedPage extends StatefulWidget {
 
 class _MediaFeedPageState extends State<MediaFeedPage> {
   static const _stripExtent = 56.0;
+  // 顶行媒体条：与返回按钮同高对齐
+  static const _stripBarHeight = 36.0;
+  static const _stripThumbSize = 26.0;
   late final PageController _pageCtrl;
   final _stripCtrl = ScrollController();
   int _index = 0;
@@ -90,73 +93,58 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
   }
 
   Widget _buildStrip(BuildContext context) {
-    final maxWidth = MediaQuery.sizeOf(context).width - 24;
-    final stripWidth = math.min(
-      widget.entries.length * _stripExtent + 10,
-      math.max(240.0, maxWidth),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: GlassSurface(
-          shape: GlassShape.pill,
-          width: stripWidth,
-          padding: const EdgeInsets.all(5),
-          child: SizedBox(
-            height: kGlassPreviewThumbSize + 4,
-            child: ListView.builder(
-              controller: _stripCtrl,
-              scrollDirection: Axis.horizontal,
-              itemExtent: _stripExtent,
-              padding: EdgeInsets.zero,
-              itemCount: widget.entries.length,
-              itemBuilder: (context, i) {
-                final entry = widget.entries[i];
-                final active = i == _index;
-                // 内容圆角与胶囊框保持一致：缩略图圆角 = 胶囊内圆角
-                final thumb = ClipRRect(
-                  borderRadius: BorderRadius.circular(
-                    kGlassPreviewThumbSize / 2,
-                  ),
-                  child: EntryThumbnail(
-                    entry: entry,
-                    width: kGlassPreviewThumbSize,
-                    height: kGlassPreviewThumbSize,
-                    cover: true,
-                    cornerRadius: 0,
-                  ),
-                );
-                final framed = active
-                    ? ClipRRect(
+    return GlassSurface(
+      shape: GlassShape.pill,
+      height: _stripBarHeight,
+      padding: const EdgeInsets.all(5),
+      child: SizedBox(
+        height: _stripThumbSize,
+        child: ListView.builder(
+          controller: _stripCtrl,
+          scrollDirection: Axis.horizontal,
+          itemExtent: _stripExtent,
+          padding: EdgeInsets.zero,
+          itemCount: widget.entries.length,
+          itemBuilder: (context, i) {
+            final entry = widget.entries[i];
+            final active = i == _index;
+            // 内容圆角与胶囊框保持一致：缩略图圆角 = 胶囊内圆角
+            final thumb = ClipRRect(
+              borderRadius: BorderRadius.circular(_stripThumbSize / 2),
+              child: EntryThumbnail(
+                entry: entry,
+                width: _stripThumbSize,
+                height: _stripThumbSize,
+                cover: true,
+                cornerRadius: 0,
+              ),
+            );
+            final framed = active
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(_stripThumbSize / 2),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.white, width: 2),
                         borderRadius: BorderRadius.circular(
-                          kGlassPreviewThumbSize / 2,
+                          _stripThumbSize / 2,
                         ),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            border: Border.all(color: Colors.white, width: 2),
-                            borderRadius: BorderRadius.circular(
-                              kGlassPreviewThumbSize / 2,
-                            ),
-                          ),
-                          padding: const EdgeInsets.all(2),
-                          child: thumb,
-                        ),
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.all(2),
-                        child: thumb,
-                      );
-                return Center(
-                  child: GlassTap(
-                    scale: false,
-                    onTap: () => _jumpTo(i),
-                    child: framed,
-                  ),
-                );
-              },
-            ),
-          ),
+                      ),
+                      padding: const EdgeInsets.all(2),
+                      child: thumb,
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: thumb,
+                  );
+            return Center(
+              child: GlassTap(
+                scale: false,
+                onTap: () => _jumpTo(i),
+                child: framed,
+              ),
+            );
+          },
         ),
       ),
     );
@@ -166,8 +154,6 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
   Widget build(BuildContext context) {
     final showStrip =
         AppState.instance.settings.showMediaStrip && widget.entries.length > 1;
-    // 媒体列表在顶部（关闭按钮下方），与视频进度条完全解耦
-    final stripTop = MediaQuery.paddingOf(context).top + 7 + 36 + 10;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () {
@@ -238,30 +224,30 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
                   ),
                 ),
                 Positioned(
-                  left: 12,
-                  right: 12,
-                  top: stripTop,
-                  child: AnimatedOpacity(
-                    opacity: showStrip ? 1 : 0,
-                    duration: const Duration(milliseconds: 180),
-                    child: IgnorePointer(
-                      ignoring: !showStrip,
-                      child: _buildStrip(context),
-                    ),
-                  ),
-                ),
-                Positioned(
                   left: kGlassPageBarInset,
+                  right: 12,
                   top: MediaQuery.paddingOf(context).top + 7,
                   child: AnimatedOpacity(
                     opacity: _chromeVisible ? 1 : 0,
                     duration: const Duration(milliseconds: 180),
                     child: IgnorePointer(
                       ignoring: !_chromeVisible,
-                      child: GlassBackButton(
-                        icon: Icons.close,
-                        tooltip: '关闭',
-                        onPressed: () => Navigator.of(context).maybePop(),
+                      child: Row(
+                        children: [
+                          // 关闭按钮独立玻璃框
+                          GlassBackButton(
+                            icon: Icons.close,
+                            tooltip: '关闭',
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                          const SizedBox(width: 10),
+                          // 媒体列表独立玻璃框：占返回按钮右侧至屏幕右缘
+                          Expanded(
+                            child: showStrip
+                                ? _buildStrip(context)
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -370,20 +356,37 @@ class _VideoPageViewState extends State<_VideoPageView>
   void didUpdateWidget(_VideoPageView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active) {
-      if (!_opened) _openDeferred();
+      if (!_opened) {
+        if (!_openScheduled) _openDeferred();
+      } else {
+        // 从暂停页滑回来：恢复因切走而暂停的播放
+        final p = _playerInstance;
+        if (_pausedByDeactivation && p != null) {
+          _pausedByDeactivation = false;
+          p.play();
+        }
+      }
       return;
     }
     final p = _playerInstance;
-    if (p != null && p.state.playing) p.pause();
+    if (p != null && p.state.playing) {
+      _pausedByDeactivation = true;
+      p.pause();
+    }
   }
 
   int _openToken = 0;
+  bool _openScheduled = false;
+  bool _pausedByDeactivation = false;
 
   /// 滑动到位后再开播：避免页面滑动动画与 mpv 初始化同时发生造成掉帧；
-  /// 若滑动动画继续切走则取消
+  /// 调度期间不重复调度，滑动动画继续切走则取消
   void _openDeferred() {
+    if (_openScheduled) return;
+    _openScheduled = true;
     final token = ++_openToken;
     Future.delayed(const Duration(milliseconds: 140), () {
+      _openScheduled = false;
       if (token != _openToken || !widget.active || !mounted) return;
       _open();
       if (mounted) setState(() {});
@@ -405,6 +408,7 @@ class _VideoPageViewState extends State<_VideoPageView>
     );
     _player.setRate(_rate);
     _player.setPlaylistMode(_loop ? PlaylistMode.loop : PlaylistMode.none);
+    _player.play();
     _findSubtitle();
   }
 
@@ -538,10 +542,13 @@ class _VideoPageViewState extends State<_VideoPageView>
                 right: 16,
                 bottom: contentBottom + 12,
                 child: IgnorePointer(
-                  ignoring:
-                      !widget.active || !widget.chromeVisible || !_controlsVisible,
+                  ignoring: !loaded ||
+                      !widget.active ||
+                      !widget.chromeVisible ||
+                      !_controlsVisible,
                   child: AnimatedOpacity(
-                    opacity: widget.active &&
+                    opacity: loaded &&
+                            widget.active &&
                             widget.chromeVisible &&
                             _controlsVisible
                         ? 1
