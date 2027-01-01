@@ -101,7 +101,6 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
         alignment: Alignment.bottomCenter,
         child: GlassSurface(
           shape: GlassShape.pill,
-          tintColor: Colors.black,
           width: stripWidth,
           padding: const EdgeInsets.all(5),
           child: SizedBox(

@@ -509,10 +509,11 @@ class _HomePageState extends State<HomePage> {
                     ),
                     if (_showImages)
                       if (images.isEmpty)
-                        const SliverToBoxAdapter(
+                      if (images.isEmpty)
+                        SliverToBoxAdapter(
                           child: Padding(
-                            padding: EdgeInsets.fromLTRB(16, 24, 16, 24),
-                            child: Text('暂无最近图片',
+                            padding: EdgeInsets.fromLTRB(_pad, 24, _pad, 24),
+                            child: const Text('暂无最近图片',
                                 style: TextStyle(fontSize: 12)),
                           ),
                         )
@@ -539,10 +540,11 @@ class _HomePageState extends State<HomePage> {
                     ),
                     if (_showFiles)
                       if (files == 0)
-                        const SliverToBoxAdapter(
+                      if (files == 0)
+                        SliverToBoxAdapter(
                           child: Padding(
-                            padding: EdgeInsets.fromLTRB(16, 24, 16, 24),
-                            child: Text('暂无最近文件',
+                            padding: EdgeInsets.fromLTRB(_pad, 24, _pad, 24),
+                            child: const Text('暂无最近文件',
                                 style: TextStyle(fontSize: 12)),
                           ),
                         )
