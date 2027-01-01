@@ -315,23 +315,19 @@ class _ImagePageView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InteractiveViewer(
-      maxScale: 4,
-      alignment: Alignment.center,
-      child: GestureDetector(
-        onTap: onToggleChrome,
-        child: Center(
-          child: AppImage(
-            path: entry.path,
-            ext: entry.extension,
-            fit: BoxFit.contain,
-            cacheWidth: 1600,
-            placeholder: const CenteredLoadingBox(label: '正在加载图片…'),
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.broken_image_outlined,
-              size: 48,
-              color: Colors.white38,
-            ),
+    return ZoomableMedia(
+      onTap: onToggleChrome,
+      child: Center(
+        child: AppImage(
+          path: entry.path,
+          ext: entry.extension,
+          fit: BoxFit.contain,
+          cacheWidth: 1600,
+          placeholder: const CenteredLoadingBox(label: '正在加载图片…'),
+          errorBuilder: (_, __, ___) => const Icon(
+            Icons.broken_image_outlined,
+            size: 48,
+            color: Colors.white38,
           ),
         ),
       ),

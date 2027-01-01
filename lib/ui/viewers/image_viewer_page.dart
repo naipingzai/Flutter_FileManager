@@ -26,9 +26,8 @@ class ImageViewerPage extends StatelessWidget {
             ),
           ],
         ),
-        body: Center(
-          child: InteractiveViewer(
-            maxScale: 5,
+        body: ZoomableMedia(
+          child: Center(
             child: AppImage(
               path: entry.path,
               ext: entry.extension,

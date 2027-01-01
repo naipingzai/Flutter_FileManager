@@ -965,6 +965,88 @@ class _EntryThumbnailState extends State<EntryThumbnail> {
   }
 }
 
+/// 可手势缩放的媒体查看容器：双指缩放、拖动、双击定点缩放/复位、单击回调
+class ZoomableMedia extends StatefulWidget {
+  const ZoomableMedia({super.key, required this.child, this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  State<ZoomableMedia> createState() => _ZoomableMediaState();
+}
+
+class _ZoomableMediaState extends State<ZoomableMedia>
+    with SingleTickerProviderStateMixin {
+  final _transform = TransformationController();
+  TapDownDetails? _doubleTapDetails;
+  late final AnimationController _anim;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    )..addListener(() {
+        final a = _zoomAnim;
+        if (a != null) _transform.value = a.value;
+      });
+  }
+
+  Animation<Matrix4>? _zoomAnim;
+
+  void _onDoubleTap() {
+    final details = _doubleTapDetails;
+    final current = _transform.value;
+    if (details == null || current.getMaxScaleOnAxis() > 1.01) {
+      // 已放大：复位
+      _zoomAnim = Matrix4Tween(
+        begin: current,
+        end: Matrix4.identity(),
+      ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
+      _anim.forward(from: 0);
+      return;
+    }
+    const scale = 2.5;
+    final position = details.localPosition;
+    final zoomed = Matrix4.identity()
+      ..translateByDouble(position.dx, position.dy, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1)
+      ..translateByDouble(-position.dx, -position.dy, 0, 1);
+    _zoomAnim = Matrix4Tween(
+      begin: current,
+      end: zoomed,
+    ).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
+    _anim.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    _transform.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: widget.onTap,
+      onDoubleTapDown: (details) => _doubleTapDetails = details,
+      onDoubleTap: _onDoubleTap,
+      child: InteractiveViewer(
+        transformationController: _transform,
+        maxScale: 6,
+        minScale: 1,
+        panEnabled: true,
+        constrained: true,
+        alignment: Alignment.center,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 /// 文本 / 文档 / 十六进制内容的统一外框：四周固定间距、圆角描边内容框，
 /// 右侧保留竖直滚动进度条区域
 class FramedScrollArea extends StatelessWidget {

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -306,6 +307,18 @@ class _MediaViewerPageState extends State<MediaViewerPage>
       child: StreamBuilder<VideoParams>(
         stream: _player.stream.videoParams,
         builder: (context, snap) {
+          // 进度条贴视频内容区域底部：fit contain 时计算黑边高度
+          var contentBottom = 0.0;
+          final vp = snap.data;
+          if (vp != null && (vp.dw ?? 0) > 0 && (vp.dh ?? 0) > 0) {
+            final size = MediaQuery.sizeOf(context);
+            final vw = vp.dw!.toDouble();
+            final vh = vp.dh!.toDouble();
+            final scale = math.min(size.width / vw, size.height / vh);
+            final contentH = vh * scale;
+            final centerOffset = (size.height - contentH) / 2;
+            contentBottom = size.height - (centerOffset + contentH);
+          }
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -318,20 +331,19 @@ class _MediaViewerPageState extends State<MediaViewerPage>
                 ),
               ),
               if (snap.data == null) const CenteredLoadingBox(label: '正在加载视频…'),
-              Align(
-                alignment: Alignment.center,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: IgnorePointer(
-                    ignoring: !_controlsVisible,
-                    child: AnimatedOpacity(
-                      opacity: _controlsVisible ? 1 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: VideoSeekControls(
-                        player: _player,
-                        foreground: Colors.white,
-                        onInteraction: _pokeControls,
-                      ),
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: contentBottom + 12,
+                child: IgnorePointer(
+                  ignoring: !_controlsVisible,
+                  child: AnimatedOpacity(
+                    opacity: _controlsVisible ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: VideoSeekControls(
+                      player: _player,
+                      foreground: Colors.white,
+                      onInteraction: _pokeControls,
                     ),
                   ),
                 ),
