@@ -196,9 +196,9 @@ class PlatformPaths {
       ));
     }
 
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isIOS) {
       final root = androidStorageRoot;
-      if (Directory(root).existsSync()) {
+      if (!Platform.isIOS && Directory(root).existsSync()) {
         add('quick-storage', '内部存储', root, 'root', description: '设备内部存储');
         for (final (dir, name, kind) in const [
           ('Download', '下载', 'downloads'),

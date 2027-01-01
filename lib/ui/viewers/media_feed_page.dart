@@ -40,10 +40,6 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
   int _index = 0;
   bool _chromeVisible = true;
 
-  /// 当前视频内容区域距屏幕底部的高度（上下留黑边时 > 0），
-  /// 用于进度条贴视频内容底部 & 判断与缩略条是否重叠
-  final ValueNotifier<double> _videoContentBottom = ValueNotifier(0);
-
   void _toggleChrome() {
     setState(() => _chromeVisible = !_chromeVisible);
   }
@@ -169,13 +165,10 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
 
   @override
   Widget build(BuildContext context) {
-    final showStripBase =
+    final showStrip =
         AppState.instance.settings.showMediaStrip && widget.entries.length > 1;
-    // 缩略条几何：位于底部安全区上方 16，高度 = 胶囊内 50 + 上下边框 10
-    const stripHeight = 60.0;
-    final stripBottom = MediaQuery.paddingOf(context).bottom + 16;
-    final stripTop =
-        MediaQuery.sizeOf(context).height - stripBottom - stripHeight;
+    // 媒体列表在顶部（关闭按钮下方），与视频进度条完全解耦
+    final stripTop = MediaQuery.paddingOf(context).top + 7 + 36 + 10;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () {
@@ -212,7 +205,6 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
                               onNext: i < widget.entries.length - 1
                                   ? () => _jumpTo(i + 1)
                                   : null,
-                              contentBottom: _videoContentBottom,
                             )
                           : _ImagePageView(
                               key: ValueKey(entry.path),
@@ -249,30 +241,14 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
                 Positioned(
                   left: 12,
                   right: 12,
-                  bottom: stripBottom,
-                  child: AnimatedBuilder(
-                    animation: _videoContentBottom,
-                    builder: (context, child) {
-                      // 视频控制条贴内容底部（留 12 间距），高约 96；
-                      // 与缩略条重叠时直接隐藏缩略条，保证进度条完整显示
-                      final contentBottom = _videoContentBottom.value;
-                      const controlsHeight = 96.0;
-                      final controlsTop = MediaQuery.sizeOf(context).height -
-                          (contentBottom + 12 + controlsHeight);
-                      final overlap =
-                          contentBottom > 0 && controlsTop < stripTop + 8;
-                      final showStrip =
-                          showStripBase && _chromeVisible && !overlap;
-                      return AnimatedOpacity(
-                        opacity: showStrip ? 1 : 0,
-                        duration: const Duration(milliseconds: 180),
-                        child: IgnorePointer(
-                          ignoring: !showStrip,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: _buildStrip(context),
+                  top: stripTop,
+                  child: AnimatedOpacity(
+                    opacity: showStrip ? 1 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: IgnorePointer(
+                      ignoring: !showStrip,
+                      child: _buildStrip(context),
+                    ),
                   ),
                 ),
                 Positioned(
@@ -343,7 +319,6 @@ class _VideoPageView extends StatefulWidget {
     required this.active,
     required this.chromeVisible,
     required this.onToggleChrome,
-    required this.contentBottom,
     this.showNavigation = false,
     this.onPrevious,
     this.onNext,
@@ -353,7 +328,6 @@ class _VideoPageView extends StatefulWidget {
   final bool active;
   final bool chromeVisible;
   final VoidCallback onToggleChrome;
-  final ValueNotifier<double> contentBottom;
   final bool showNavigation;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
@@ -397,11 +371,24 @@ class _VideoPageViewState extends State<_VideoPageView>
   void didUpdateWidget(_VideoPageView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active) {
-      if (!_opened) _open();
+      if (!_opened) _openDeferred();
       return;
     }
     final p = _playerInstance;
     if (p != null && p.state.playing) p.pause();
+  }
+
+  int _openToken = 0;
+
+  /// 滑动到位后再开播：避免页面滑动动画与 mpv 初始化同时发生造成掉帧；
+  /// 若滑动动画继续切走则取消
+  void _openDeferred() {
+    final token = ++_openToken;
+    Future.delayed(const Duration(milliseconds: 140), () {
+      if (token != _openToken || !widget.active || !mounted) return;
+      _open();
+      if (mounted) setState(() {});
+    });
   }
 
   void _open() {
@@ -523,12 +510,10 @@ class _VideoPageViewState extends State<_VideoPageView>
         stream: player.stream.videoParams,
         builder: (context, snap) {
           final loaded = snap.data != null;
-          // 计算视频内容区域（fit contain 时的实际显示范围）距屏幕底部的高度
+          // 进度条贴视频内容区域底部（fit contain 时的实际显示范围）
           var contentBottom = 0.0;
           final vp = snap.data;
-          if (vp != null &&
-              (vp.dw ?? 0) > 0 &&
-              (vp.dh ?? 0) > 0) {
+          if (vp != null && (vp.dw ?? 0) > 0 && (vp.dh ?? 0) > 0) {
             final size = MediaQuery.sizeOf(context);
             final vw = vp.dw!.toDouble();
             final vh = vp.dh!.toDouble();
@@ -536,12 +521,6 @@ class _VideoPageViewState extends State<_VideoPageView>
             final contentH = vh * scale;
             final centerOffset = (size.height - contentH) / 2;
             contentBottom = size.height - (centerOffset + contentH);
-          }
-          if (widget.active &&
-              (widget.contentBottom.value - contentBottom).abs() > 0.5) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              widget.contentBottom.value = contentBottom;
-            });
           }
           return Stack(
             fit: StackFit.expand,
@@ -560,9 +539,14 @@ class _VideoPageViewState extends State<_VideoPageView>
                 right: 16,
                 bottom: contentBottom + 12,
                 child: IgnorePointer(
-                  ignoring: !widget.chromeVisible || !_controlsVisible,
+                  ignoring:
+                      !widget.active || !widget.chromeVisible || !_controlsVisible,
                   child: AnimatedOpacity(
-                    opacity: widget.chromeVisible && _controlsVisible ? 1 : 0,
+                    opacity: widget.active &&
+                            widget.chromeVisible &&
+                            _controlsVisible
+                        ? 1
+                        : 0,
                     duration: const Duration(milliseconds: 200),
                     child: VideoSeekControls(
                       player: player,

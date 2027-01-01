@@ -411,7 +411,7 @@ class _HomePageState extends State<HomePage> {
                           ? Padding(
                               padding: EdgeInsets.symmetric(
                                 horizontal: _pad,
-                                vertical: 18,
+                                vertical: 24,
                               ),
                               child: const Text('暂无可访问的常用目录',
                                   style: TextStyle(fontSize: 12)),
@@ -477,7 +477,7 @@ class _HomePageState extends State<HomePage> {
                           ? Padding(
                               padding: EdgeInsets.symmetric(
                                 horizontal: _pad,
-                                vertical: 18,
+                                vertical: 24,
                               ),
                               child: const Text('暂无可统计的目录',
                                   style: TextStyle(fontSize: 12)),
@@ -511,7 +511,7 @@ class _HomePageState extends State<HomePage> {
                       if (images.isEmpty)
                         const SliverToBoxAdapter(
                           child: Padding(
-                            padding: EdgeInsets.symmetric(vertical: 18),
+                            padding: EdgeInsets.fromLTRB(16, 24, 16, 24),
                             child: Text('暂无最近图片',
                                 style: TextStyle(fontSize: 12)),
                           ),
@@ -541,7 +541,7 @@ class _HomePageState extends State<HomePage> {
                       if (files == 0)
                         const SliverToBoxAdapter(
                           child: Padding(
-                            padding: EdgeInsets.symmetric(vertical: 18),
+                            padding: EdgeInsets.fromLTRB(16, 24, 16, 24),
                             child: Text('暂无最近文件',
                                 style: TextStyle(fontSize: 12)),
                           ),
