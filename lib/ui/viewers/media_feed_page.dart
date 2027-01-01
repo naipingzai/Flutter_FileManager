@@ -356,12 +356,18 @@ class _VideoPageViewState extends State<_VideoPageView>
   void didUpdateWidget(_VideoPageView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active) {
+      final p = _playerInstance;
       if (!_opened) {
         if (!_openScheduled) _openDeferred();
-      } else {
-        // 从暂停页滑回来：恢复因切走而暂停的播放
-        final p = _playerInstance;
-        if (_pausedByDeactivation && p != null) {
+      } else if (p != null) {
+        // 切回本页：校准进度（播放器可能在后台丢失位置）后恢复播放
+        final saved =
+            AppState.instance.videoPosition(widget.entry.path) ?? 0;
+        final posMs = p.state.position.inMilliseconds;
+        if (saved > 0 && (posMs - saved).abs() > 1500) {
+          p.seek(Duration(milliseconds: saved));
+        }
+        if (_pausedByDeactivation) {
           _pausedByDeactivation = false;
           p.play();
         }
@@ -369,9 +375,18 @@ class _VideoPageViewState extends State<_VideoPageView>
       return;
     }
     final p = _playerInstance;
-    if (p != null && p.state.playing) {
-      _pausedByDeactivation = true;
-      p.pause();
+    if (p != null) {
+      // 切走即保存进度，供恢复与下次打开续播
+      final posMs = p.state.position.inMilliseconds;
+      final durMs = p.state.duration.inMilliseconds;
+      final saveMs = (durMs > 0 && durMs - posMs < 3000) ? 0 : posMs;
+      if (posMs > 0) {
+        AppState.instance.saveVideoPosition(widget.entry.path, saveMs);
+      }
+      if (p.state.playing) {
+        _pausedByDeactivation = true;
+        p.pause();
+      }
     }
   }
 
