@@ -365,7 +365,7 @@ class _HomePageState extends State<HomePage> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + DockSpace.of(context)),
+              padding: EdgeInsets.fromLTRB(0, 8, 0, 16 + DockSpace.of(context)),
               sliver: SliverMainAxisGroup(
                 slivers: [
                   SliverToBoxAdapter(
@@ -374,17 +374,19 @@ class _HomePageState extends State<HomePage> {
                       _quickPlaces.length,
                       expanded: _showPlaces,
                       onToggle: () => setState(() => _showPlaces = !_showPlaces),
-                    ),
-                  ),
+                    ),                  ),
                   if (_showPlaces)
                     SliverToBoxAdapter(
                       child: _quickPlaces.isEmpty
                           ? const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 18),
+                              padding: EdgeInsets.fromLTRB(16, 18, 16, 18),
                               child: Text('暂无可访问的常用目录',
                                   style: TextStyle(fontSize: 12)),
                             )
-                          : _quickPlacesGrid(context),
+                          : Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              child: _quickPlacesGrid(context),
+                            ),
                     ),
                   const SliverToBoxAdapter(child: SizedBox(height: 18)),
                   SliverToBoxAdapter(
@@ -399,11 +401,14 @@ class _HomePageState extends State<HomePage> {
                     SliverToBoxAdapter(
                       child: _quickPlaces.isEmpty
                           ? const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 18),
+                              padding: EdgeInsets.fromLTRB(16, 18, 16, 18),
                               child: Text('暂无可统计的目录',
                                   style: TextStyle(fontSize: 12)),
                             )
-                          : _storageOverview(context),
+                          : Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              child: _storageOverview(context),
+                            ),
                     ),
                   const SliverToBoxAdapter(child: SizedBox(height: 18)),
                   if (_loading && _entries.isEmpty)
@@ -596,7 +601,7 @@ class _HomePageState extends State<HomePage> {
     required VoidCallback onToggle,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(left: 2, bottom: 4),
+      padding: const EdgeInsets.fromLTRB(18, 0, 16, 4),
       child: Row(
         children: [
           Text(
@@ -618,7 +623,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _dateHeader(String label) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+      padding: const EdgeInsets.fromLTRB(18, 2, 16, 6),
       child: Text(
         label,
         style: TextStyle(
