@@ -867,10 +867,13 @@ class _BrowsePageState extends State<BrowsePage> {
 
   Future<void> _batchRename(List<FileEntry> entries) async {
     if (entries.isEmpty) return;
-    final options = await showBatchRenameDialog(context);
+    final options = await showBatchRenameDialog(context, entries);
     if (options == null || !mounted) return;
     final valid = entries.where((e) => !e.isDirectory).toList();
-    final targets = valid.isEmpty ? entries : valid;
+    final targets = valid
+        .where((e) => options.typeFilter == null ||
+            e.extension == options.typeFilter)
+        .toList();
     var count = 0;
     await runWithProgress('正在批量重命名', (onProgress) async {
       final total = targets.length;
@@ -878,14 +881,9 @@ class _BrowsePageState extends State<BrowsePage> {
       for (var i = 0; i < total; i++) {
         final e = targets[i];
         final ext = p.extension(e.name);
-        var base = p.basenameWithoutExtension(e.name);
-        if (options.find.isNotEmpty) {
-          base = base.replaceAll(options.find, options.replace);
-        }
-        final newName = '${options.prefix}$base${options.suffix}$ext';
-        if (newName.trim().isEmpty ||
-            newName.contains('/') ||
-            newName.contains('\\')) {
+        final base = options.nameFor(e, i);
+        final newName = base == null ? '' : '$base$ext';
+        if (newName.isEmpty) {
           onProgress(i + 1, total > 1 ? total : 0);
           continue;
         }
