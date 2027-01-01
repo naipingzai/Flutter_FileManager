@@ -62,9 +62,10 @@ class ConversionService {
   static bool get _hasFfmpeg => !Platform.isAndroid && !Platform.isIOS;
   static bool get _isMobile => Platform.isAndroid || Platform.isIOS;
 
-  /// 移动端无损重封装目标：视频→MP4、提取音轨→M4A（系统 MediaMuxer）
-  static const _mobileVideoTargets = ['mp4', 'm4a'];
-  static const _mobileAudioTargets = ['m4a'];
+  /// 移动端目标：视频→MP4（兼容编码直封装，不兼容自动硬转码）/M4A/WAV 音轨提取；
+  /// 音频→M4A/WAV
+  static const _mobileVideoTargets = ['mp4', 'm4a', 'wav'];
+  static const _mobileAudioTargets = ['m4a', 'wav'];
 
   static bool _sameFormat(String a, String b) {
     if (a == b) return true;
@@ -144,8 +145,10 @@ class ConversionService {
     }
 
     if (FileTypes.isVideo(ext) || FileTypes.isAudio(ext)) {
-      final mobileTarget =
-          _isMobile && (normalizedTarget == 'mp4' || normalizedTarget == 'm4a');
+      final mobileTarget = _isMobile &&
+          (normalizedTarget == 'mp4' ||
+              normalizedTarget == 'm4a' ||
+              normalizedTarget == 'wav');
       if (mobileTarget) {
         await _convertMobile(path, dest, normalizedTarget);
       } else if (_hasFfmpeg) {

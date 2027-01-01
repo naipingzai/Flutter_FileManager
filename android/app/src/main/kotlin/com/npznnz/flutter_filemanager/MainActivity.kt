@@ -34,13 +34,34 @@ class MainActivity : FlutterActivity() {
                         Thread {
                             try {
                                 if (isFlvFile(path)) {
-                                    if (target != "mp4") {
-                                        throw IllegalArgumentException(
-                                            "FLV 仅支持转换为 MP4")
+                                    when (target) {
+                                        "mp4" -> remuxFlv(path, dest)
+                                        "m4a" -> remuxFlv(path, dest, audioOnly = true)
+                                        "wav" -> MediaTranscoder.extractWav(path, dest)
+                                        else -> throw IllegalArgumentException(
+                                            "该目标格式在此设备不支持")
                                     }
-                                    remuxFlv(path, dest)
                                 } else {
-                                    remuxWithExtractor(path, dest, target)
+                                    when (target) {
+                                        "mp4" -> try {
+                                            remuxWithExtractor(path, dest, "mp4")
+                                        } catch (e: Exception) {
+                                            // 编码不兼容时转码 H.264+AAC；纯音频源封装为 MP4
+                                            try {
+                                                MediaTranscoder.transcodeVideoToMp4(path, dest)
+                                            } catch (_: Exception) {
+                                                MediaTranscoder.transcodeAudioToM4a(path, dest)
+                                            }
+                                        }
+                                        "m4a" -> try {
+                                            remuxWithExtractor(path, dest, "m4a")
+                                        } catch (e: Exception) {
+                                            MediaTranscoder.transcodeAudioToM4a(path, dest)
+                                        }
+                                        "wav" -> MediaTranscoder.extractWav(path, dest)
+                                        else -> throw IllegalArgumentException(
+                                            "该目标格式在此设备不支持")
+                                    }
                                 }
                                 runOnUiThread { result.success(dest) }
                             } catch (e: Exception) {
@@ -326,7 +347,7 @@ class MainActivity : FlutterActivity() {
      * 这里自行解析 FLV tag。H.264 的 AVCC 裸流与 AAC 的 ASC 配置
      * 与 MP4 封装所需格式一致，可直接写入 MediaMuxer。
      */
-    private fun remuxFlv(path: String, dest: String) {
+    private fun remuxFlv(path: String, dest: String, audioOnly: Boolean = false) {
         val input = java.io.BufferedInputStream(
             java.io.FileInputStream(path), 1 shl 16)
         var muxer: MediaMuxer? = null
@@ -398,9 +419,12 @@ class MainActivity : FlutterActivity() {
                 throw IllegalArgumentException(
                     "FLV 中未找到 H.264 / AAC 编码配置，仅支持 H.264+AAC 的 FLV")
             }
+            if (audioOnly && audioCsd == null) {
+                throw IllegalArgumentException("FLV 中没有 AAC 音轨")
+            }
             muxer = MediaMuxer(
                 dest, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            if (videoCsd != null) {
+            if (videoCsd != null && !audioOnly) {
                 val format = MediaFormat.createVideoFormat(
                     MediaFormat.MIMETYPE_VIDEO_AVC, videoWidth, videoHeight)
                 format.setByteBuffer(
@@ -432,6 +456,7 @@ class MainActivity : FlutterActivity() {
                 if (!readFully(input, payload)) break
                 when (type) {
                     9 -> {
+                        if (audioOnly) continue
                         if (payload.isEmpty() || videoTrack < 0) continue
                         val frameType = (payload[0].toInt() shr 4) and 0x0F
                         val codec = payload[0].toInt() and 0x0F
