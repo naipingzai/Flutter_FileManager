@@ -419,13 +419,7 @@ class _RecyclePageState extends State<RecyclePage> {
           : entries.isEmpty
           ? ListView(
               padding: EdgeInsets.only(top: glassTopInset(context)),
-              children: const [
-                SizedBox(height: 180),
-                EmptyPlaceholder(
-                  icon: Icons.delete_outline,
-                  text: '回收站为空（删除的文件会先移到这里）',
-                ),
-              ],
+              children: const [SizedBox(height: 180)],
             )
           : FileEntriesView(
               entries: entries,

@@ -214,13 +214,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
       body: favorites.isEmpty
           ? ListView(
               padding: EdgeInsets.only(top: glassTopInset(context)),
-              children: const [
-                SizedBox(height: 180),
-                EmptyPlaceholder(
-                  icon: Icons.star_border,
-                  text: '在浏览列表中点星标即可收藏',
-                ),
-              ],
+              children: const [SizedBox(height: 180)],
             )
           : _loading
           ? const CenteredLoadingBox(label: '正在加载收藏…')
