@@ -549,7 +549,7 @@ class _HomePageState extends State<HomePage> {
               onTap: () => widget.onOpenBrowse(place.path),
               child: Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                    kRowPadding,
                 child: Row(
                   children: [
                     Expanded(
@@ -735,10 +735,8 @@ class _QuickPlaceTile extends StatelessWidget {
         : scheme.onSurfaceVariant;
     return GlassTap(
       onTap: onTap,
-      child: GlassSurface(
-        shape: GlassShape.inner,
-        blur: false,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      child: GlassRow(
+        padding: kRowPadding,
         child: Row(
           children: [
             NoGlass.circle(

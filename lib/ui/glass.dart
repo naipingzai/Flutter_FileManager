@@ -41,6 +41,45 @@ const double kRadiusMedia = 8;
 const double kRadiusBadge = 6;
 const double kTapAlpha = 0.15;
 
+// ===== 统一行样式（存储概览 / 文件列表 / 快捷卡片共用，避免各页面设计漂移）=====
+/// 行圆角
+const double kRowRadius = kGlassInnerRadius;
+/// 行内边距
+const EdgeInsets kRowPadding = EdgeInsets.symmetric(horizontal: 8, vertical: 9);
+/// 行之间的间距（列表分隔）
+const double kRowGap = 6;
+/// 标准行控件：轻玻璃圆角行，可选描边与着色
+class GlassRow extends StatelessWidget {
+  const GlassRow({
+    super.key,
+    required this.child,
+    this.tintColor,
+    this.border = true,
+    this.padding = kRowPadding,
+    this.radiusOverride,
+  });
+
+  final Widget child;
+  final Color? tintColor;
+  final bool border;
+  final EdgeInsetsGeometry padding;
+  final BorderRadiusGeometry? radiusOverride;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassSurface(
+      shape: GlassShape.panel,
+      borderRadiusOverride:
+          radiusOverride ?? BorderRadius.circular(kRowRadius),
+      blur: false,
+      border: border,
+      tintColor: tintColor,
+      padding: padding,
+      child: child,
+    );
+  }
+}
+
 /// 液态玻璃形态：面板 / 面板内选中项 / 预览缩略图 / 全胶囊
 enum GlassShape {
   panel(kGlassRadius),

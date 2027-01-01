@@ -69,8 +69,6 @@ class FileEntriesView extends StatelessWidget {
     final dimmed = _dimmed(e);
     final dark = glassIsDark(context);
     final showThumb = isMediaEntry(e) && !dimmed;
-    // 行样式与首页存储概览统一：圆角 14、行高（垂直 9）
-    const radius = kGlassInnerRadius;
     final fg = dimmed
         ? (dark ? Colors.white.withValues(alpha: .55) : scheme.onSurfaceVariant)
         : (dark ? Colors.white : scheme.onSurface);
@@ -85,13 +83,9 @@ class FileEntriesView extends StatelessWidget {
         final tileTint = selected
             ? scheme.primary
             : (pressed ? scheme.primary.withValues(alpha: .55) : null);
-        return GlassSurface(
-          shape: GlassShape.panel,
-          borderRadiusOverride: BorderRadius.circular(radius),
-          blur: false,
+        return GlassRow(
           border: !borderless,
           tintColor: tileTint,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
           child: Row(
             children: [
               if (showThumb)
@@ -302,7 +296,7 @@ class FileEntriesView extends StatelessWidget {
         bottom,
       ),
       itemCount: entries.length,
-      separatorBuilder: (context, _) => SizedBox(height: borderless ? 6 : 8),
+      separatorBuilder: (context, _) => const SizedBox(height: kRowGap),
       itemBuilder: (context, i) => _buildListTile(context, entries[i]),
     );
     if (shrinkWrap || scrollController == null) return list;
@@ -351,7 +345,7 @@ class FileEntriesView extends StatelessWidget {
         delegate: SliverChildBuilderDelegate(
           childCount: entries.length,
           (context, i) => Padding(
-            padding: EdgeInsets.only(bottom: i == entries.length - 1 ? 0 : 6),
+            padding: EdgeInsets.only(bottom: i == entries.length - 1 ? 0 : kRowGap),
             child: _buildListTile(context, entries[i]),
           ),
         ),
