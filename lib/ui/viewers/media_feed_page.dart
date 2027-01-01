@@ -328,8 +328,6 @@ class _VideoPageView extends StatefulWidget {
 
 class _VideoPageViewState extends State<_VideoPageView>
     with WidgetsBindingObserver {
-  late final Player _player;
-  late final VideoController _controller;
   bool _opened = false;
   bool _playingBeforePause = false;
   bool _controlsVisible = true;
@@ -344,18 +342,20 @@ class _VideoPageViewState extends State<_VideoPageView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _player = Player();
-    _controller = VideoController(
-      _player,
-      configuration: VideoControllerConfiguration(
-        enableHardwareAcceleration: !Platform.isLinux,
-      ),
-    );
-    _positionSub = _player.stream.position.listen((pos) {
-      _lastPosition = pos;
-    });
+    // Player 延迟到当前页激活时再创建：PageView 预构建相邻页，
+    // 提前初始化 mpv 会导致滑动时明显卡顿
     if (widget.active) _open();
   }
+
+  Player get _player => _playerInstance ??= Player();
+  VideoController get _controller => _controllerInstance ??= VideoController(
+        _player,
+        configuration: VideoControllerConfiguration(
+          enableHardwareAcceleration: !Platform.isLinux,
+        ),
+      );
+  Player? _playerInstance;
+  VideoController? _controllerInstance;
 
   @override
   void didUpdateWidget(_VideoPageView oldWidget) {
@@ -364,12 +364,16 @@ class _VideoPageViewState extends State<_VideoPageView>
       if (!_opened) _open();
       return;
     }
-    if (_player.state.playing) _player.pause();
+    final p = _playerInstance;
+    if (p != null && p.state.playing) p.pause();
   }
 
   void _open() {
     if (_opened) return;
     _opened = true;
+    _positionSub = _player.stream.position.listen((pos) {
+      _lastPosition = pos;
+    });
     final savedMs = AppState.instance.videoPosition(widget.entry.path) ?? 0;
     _player.open(
       Media(
@@ -434,41 +438,55 @@ class _VideoPageViewState extends State<_VideoPageView>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final player = _playerInstance;
+    if (player == null) return;
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
-      if (_player.state.playing) {
+      if (player.state.playing) {
         _playingBeforePause = true;
-        _player.pause();
+        player.pause();
       }
     } else if (state == AppLifecycleState.resumed) {
       if (_playingBeforePause) {
         _playingBeforePause = false;
-        if (widget.active) _player.play();
+        if (widget.active) player.play();
       }
     }
   }
 
   @override
   void dispose() {
-    final durMs = _player.state.duration.inMilliseconds;
-    final posMs = _lastPosition.inMilliseconds;
-    final saveMs = (durMs > 0 && durMs - posMs < 3000) ? 0 : posMs;
-    AppState.instance.saveVideoPosition(widget.entry.path, saveMs);
+    final player = _playerInstance;
+    if (player != null) {
+      final durMs = player.state.duration.inMilliseconds;
+      final posMs = _lastPosition.inMilliseconds;
+      final saveMs = (durMs > 0 && durMs - posMs < 3000) ? 0 : posMs;
+      AppState.instance.saveVideoPosition(widget.entry.path, saveMs);
+      player.dispose();
+    }
     _positionSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    _player.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final player = _playerInstance;
+    if (player == null) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onToggleChrome,
+        child: const CenteredLoadingBox(label: '正在加载视频…'),
+      );
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onToggleChrome,
       child: StreamBuilder<VideoParams>(
-        stream: _player.stream.videoParams,
+        stream: player.stream.videoParams,
         builder: (context, snap) {
+          final loaded = snap.data != null;
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -480,7 +498,7 @@ class _VideoPageViewState extends State<_VideoPageView>
                   fill: Colors.transparent,
                 ),
               ),
-              if (snap.data == null) const CenteredLoadingBox(label: '正在加载视频…'),
+              if (!loaded) const CenteredLoadingBox(label: '正在加载视频…'),
               Align(
                 alignment: Alignment.center,
                 child: Padding(
@@ -491,7 +509,7 @@ class _VideoPageViewState extends State<_VideoPageView>
                       opacity: widget.chromeVisible && _controlsVisible ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
                       child: VideoSeekControls(
-                        player: _player,
+                        player: player,
                         foreground: Colors.white,
                         onInteraction: _pokeControls,
                         showMediaNavigation: widget.showNavigation,

@@ -49,19 +49,26 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "videoThumb" -> {
                         val path = call.argument<String>("path") ?: ""
+                        val maxWidth = call.argument<Int>("maxWidth") ?: 512
                         Thread {
                             var retriever: MediaMetadataRetriever? = null
                             try {
                                 retriever = MediaMetadataRetriever()
                                 retriever.setDataSource(path)
-                                val bitmap = retriever.getFrameAtTime(
+                                var bitmap = retriever.getFrameAtTime(
                                     0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                                 if (bitmap == null) {
                                     runOnUiThread { result.success(null) }
                                     return@Thread
                                 }
+                                // 缩略图只需小尺寸：缩到 maxWidth 再编码，避免全帧 PNG 传输与解码
+                                if (bitmap.width > maxWidth) {
+                                    val h = (bitmap.height.toLong() * maxWidth / bitmap.width).toInt()
+                                        .coerceAtLeast(1)
+                                    bitmap = Bitmap.createScaledBitmap(bitmap, maxWidth, h, true)
+                                }
                                 val stream = ByteArrayOutputStream()
-                                bitmap.compress(Bitmap.CompressFormat.PNG, 80, stream)
+                                bitmap.compress(Bitmap.CompressFormat.PNG, 85, stream)
                                 val bytes = stream.toByteArray()
                                 runOnUiThread { result.success(bytes) }
                             } catch (_: Exception) {

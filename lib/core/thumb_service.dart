@@ -86,14 +86,16 @@ class ThumbService {
 
   static File? _cacheFileOf(String path) {
     if (_dir.isEmpty) return null;
+    // v2：512px 缩略尺寸，旧的全尺寸缓存不再命中
     final key = base64Url.encode(utf8.encode(path)).replaceAll('=', '');
-    return File(p.join(_dir, '$key.png'));
+    return File(p.join(_dir, '$key.v2.png'));
   }
 
   static Future<Uint8List?> _generate(String path) async {
     try {
       if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-        final data = await _channel.invokeMethod('videoThumb', {'path': path});
+        final data = await _channel
+            .invokeMethod('videoThumb', {'path': path, 'maxWidth': 512});
         return data as Uint8List?;
       }
       // 桌面端：运行时探测 ffmpeg 抽第 0.5 秒帧
