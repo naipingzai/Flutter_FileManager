@@ -30,6 +30,7 @@ class FileEntriesView extends StatelessWidget {
     this.onMore,
     this.onRefresh,
     this.topPadding = 0,
+    this.bottomPadding,
     this.selecting = false,
     this.selected = const {},
     this.borderless = false,
@@ -50,6 +51,7 @@ class FileEntriesView extends StatelessWidget {
   final void Function(FileEntry entry, BuildContext anchorContext)? onMore;
   final Future<void> Function()? onRefresh;
   final double topPadding;
+  final double? bottomPadding;
   final bool selecting;
   final Set<String> selected;
   final bool borderless; // 去掉圆角卡片边框：多列矩形紧排，单行用分隔线
@@ -255,7 +257,8 @@ class FileEntriesView extends StatelessWidget {
   }
 
   Widget _scrollBody(BuildContext context) {
-    final bottom = shrinkWrap ? 0.0 : 12 + DockSpace.of(context);
+    final bottom = bottomPadding ??
+        (shrinkWrap ? 0.0 : 12 + DockSpace.of(context));
     final scrollController = controller;
     if (shrinkWrap || scrollController == null) {
       // 嵌入外层滚动视图时不创建滚动条。
@@ -314,7 +317,7 @@ class FileEntriesView extends StatelessWidget {
   /// sliver 模式：SliverGrid / SliverList，条目随滚动懒构建
   Widget _sliverBody(BuildContext context) {
     final pad = borderless ? 12.0 : 16.0;
-    final bottom = 12 + DockSpace.of(context);
+    final bottom = bottomPadding ?? 12 + DockSpace.of(context);
     if (viewMode == 'grid') {
       final columns = gridColumns.clamp(2, 5);
       final gap = borderless ? 1.0 : 4.0;

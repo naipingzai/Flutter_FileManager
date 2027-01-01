@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui show instantiateImageCodec;
@@ -18,6 +19,36 @@ class ThumbService {
   static String _dir = '';
   static final _memory = <String, Uint8List?>{};
   static final _aspectCache = <String, double>{};
+
+  /// 抽帧并发上限：避免列表出现大量视频时同时创建过多原生线程
+  static int _active = 0;
+  static final _queue = <void Function()>[];
+  static const _maxConcurrent = 3;
+
+  static Future<Uint8List?> _withLimit(
+    Future<Uint8List?> Function() task,
+  ) {
+    final completer = Completer<Uint8List?>();
+    void run() {
+      _active++;
+      task().then((v) {
+        _active--;
+        if (_queue.isNotEmpty) _queue.removeLast()();
+        completer.complete(v);
+      }).catchError((Object e) {
+        _active--;
+        if (_queue.isNotEmpty) _queue.removeLast()();
+        completer.complete(null);
+      });
+    }
+
+    if (_active < _maxConcurrent) {
+      run();
+    } else {
+      _queue.add(run);
+    }
+    return completer.future;
+  }
 
   /// 媒体宽高比（w/h）：图片小尺寸解码探测，视频按封面帧比例；
   /// 失败时图片按 1.0、视频按 16:9 占位
@@ -73,7 +104,7 @@ class ThumbService {
     if (cacheFile != null && await cacheFile.exists()) {
       bytes = await cacheFile.readAsBytes();
     } else {
-      bytes = await _generate(path);
+      bytes = await _withLimit(() => _generate(path));
       if (bytes != null && cacheFile != null) {
         try {
           await cacheFile.writeAsBytes(bytes, flush: true);

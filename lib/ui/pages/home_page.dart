@@ -18,6 +18,7 @@ import '../theme.dart';
 import '../viewers/file_open.dart';
 import '../widgets.dart';
 import 'settings_page.dart';
+import 'paste_target_page.dart';
 import 'tools_pages.dart';
 
 /// 首页：最近图片（多列网格）+ 最近文件（按日期分组的单行列表），
@@ -323,6 +324,27 @@ class _HomePageState extends State<HomePage> {
     Navigator.push(context, glassPageRoute<void>(builder: (_) => page));
   }
 
+  /// 粘贴目标选择的起始目录：第一个常用内容目录，回退应用数据根
+  String get _pasteFallbackPath {
+    for (final location in _state.locations) {
+      if (_contentKinds.contains(location.kind)) return location.path;
+    }
+    return _state.appDataRoot;
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final pasted = await Navigator.push<int>(
+      context,
+      glassPageRoute<int>(
+        builder: (_) => PasteTargetPage(initialPath: _pasteFallbackPath),
+      ),
+    );
+    if (pasted != null && pasted > 0 && mounted) {
+      showToast(context, '已粘贴 $pasted 项');
+      _load();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = _state.settings;
@@ -395,6 +417,47 @@ class _HomePageState extends State<HomePage> {
                             ),
                     ),
                   const SliverToBoxAdapter(child: SizedBox(height: 18)),
+                  if (FileService.clipboardHasContent)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(_pad, 0, _pad, 0),
+                        child: GlassRow(
+                          child: Row(
+                            children: [
+                              Icon(
+                                FileService.clipboardCut
+                                    ? Icons.content_cut
+                                    : Icons.content_paste,
+                                size: 18,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Text(
+                                  '剪贴板有 ${FileService.clipboardPaths.length} 项'
+                                  '${FileService.clipboardCut ? '（剪切）' : '（复制）'}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GlassButton(
+                                icon: Icons.drive_file_move_outline,
+                                label: '粘贴到…',
+                                compact: true,
+                                onPressed: _pasteFromClipboard,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (FileService.clipboardHasContent)
+                    const SliverToBoxAdapter(child: SizedBox(height: 18)),
                   SliverToBoxAdapter(
                     child: _sectionTitle(
                       '存储概览',
@@ -456,6 +519,7 @@ class _HomePageState extends State<HomePage> {
                           borderless: settings.borderless,
                           topPadding: 0,
                           sliver: true,
+                          bottomPadding: 0,
                           onTap: _openFile,
                           onMore: _openEntryMenu,
                         ),
@@ -487,6 +551,7 @@ class _HomePageState extends State<HomePage> {
                             borderless: settings.borderless,
                             topPadding: 0,
                             sliver: true,
+                            bottomPadding: 0,
                             onTap: _openFile,
                             onMore: _openEntryMenu,
                           ),
