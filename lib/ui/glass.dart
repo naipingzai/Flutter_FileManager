@@ -102,9 +102,14 @@ class GlassSpec {
         scheme.outlineVariant;
     final k = enabled ? 1.0 : kGlassDisabledStrength;
     final borderAlpha = (op * 0.65 * k).clamp(0.0, 1.0).toDouble();
+    // 液态程度：用户可配置的模糊强度百分比，默认 100%
+    var level = 1.0;
+    try {
+      level = AppState.instance.settings.glassLevel / 100;
+    } catch (_) {}
     return GlassSpec(
       opacity: op,
-      blurSigma: (op * 12 * k).toDouble(),
+      blurSigma: (op * 12 * k * level).toDouble(),
       fillAlpha: (op * 0.80 * k).clamp(0.0, 1.0).toDouble(),
       borderAlpha: borderAlpha,
       borderColor: borderBase.withValues(alpha: borderAlpha),
@@ -162,13 +167,24 @@ class GlassSurface extends StatelessWidget {
     );
     Widget surface = content;
     if (blur && spec.blurSigma > 0.01) {
-      surface = BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: spec.blurSigma,
-          sigmaY: spec.blurSigma,
-        ),
-        child: surface,
+      final blur = ImageFilter.blur(
+        sigmaX: spec.blurSigma,
+        sigmaY: spec.blurSigma,
       );
+      var filter = blur;
+      // 动态去色：玻璃区域对覆盖的内容逐像素去色渲染
+      if (AppState.instance.settings.glassDesaturate) {
+        filter = ImageFilter.compose(
+          outer: const ColorFilter.matrix(<double>[
+            0.2126, 0.7152, 0.0722, 0, 0, //
+            0.2126, 0.7152, 0.0722, 0, 0, //
+            0.2126, 0.7152, 0.0722, 0, 0, //
+            0, 0, 0, 1, 0,
+          ]),
+          inner: blur,
+        );
+      }
+      surface = BackdropFilter(filter: filter, child: surface);
     }
     return Material(
       type: MaterialType.transparency,

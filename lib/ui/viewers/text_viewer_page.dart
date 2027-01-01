@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/app_state.dart';
 import '../../core/file_service.dart';
 import '../../core/text_search_service.dart';
 import '../../core/text_file_service.dart';
@@ -274,6 +275,18 @@ class _TextViewerPageState extends State<TextViewerPage> {
                                 ? _save
                                 : null,
                           ),
+                  ),
+                  CompactIconButton(
+                    icon: Icons.format_list_numbered,
+                    tooltip: AppState.instance.settings.showLineNumbers
+                        ? '隐藏行号'
+                        : '显示行号',
+                    color: AppState.instance.settings.showLineNumbers
+                        ? scheme.primary
+                        : null,
+                    onPressed: () => AppState.instance.setShowLineNumbers(
+                      !AppState.instance.settings.showLineNumbers,
+                    ),
                   ),
                   Builder(
                     builder: (anchor) => CompactIconButton(
@@ -786,7 +799,8 @@ class _TextViewerPageState extends State<TextViewerPage> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final showGutter = (_content?.length ?? 0) <= 150000;
+                final showGutter = AppState.instance.settings.showLineNumbers &&
+                    (_content?.length ?? 0) <= 150000;
                 final gutterWidth = showGutter ? _gutterWidth + 1 : 0.0;
                 final fieldWidth = (constraints.maxWidth - gutterWidth).clamp(
                   0.0,

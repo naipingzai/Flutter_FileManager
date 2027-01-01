@@ -203,4 +203,24 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await _save();
   }
+
+  Future<void> setGlassLevel(int value) async {
+    final level = value.clamp(0, 100);
+    if (settings.glassLevel == level) return;
+    settings.glassLevel = level;
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> setGlassDesaturate(bool value) async {
+    settings.glassDesaturate = value;
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> setShowLineNumbers(bool value) async {
+    settings.showLineNumbers = value;
+    notifyListeners();
+    await _save();
+  }
 }

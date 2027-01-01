@@ -983,7 +983,7 @@ class FramedScrollArea extends StatelessWidget {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final top = MediaQuery.paddingOf(context).top;
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 12 + top, 12, 12 + bottom),
+      padding: EdgeInsets.fromLTRB(4, 4 + top, 4, 4 + bottom),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

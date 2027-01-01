@@ -206,7 +206,7 @@ class _HexViewerPageState extends State<HexViewerPage> {
                   );
                   final rowCharW = _measureCharWidth(context, rowStyle);
                   final headerCharW = _measureCharWidth(context, headerStyle);
-                  final charsPerRow = ((width - 24) / rowCharW).floor();
+                  final charsPerRow = ((width - 28) / rowCharW).floor();
                   final bytesPerRow = _showAscii
                       ? (charsPerRow >= 76 ? 16 : 8)
                       : (charsPerRow >= 58 ? 16 : 8);
@@ -222,7 +222,7 @@ class _HexViewerPageState extends State<HexViewerPage> {
                     children: [
                       Container(
                         height: 32,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
                           color: scheme.surfaceContainerHighest.withValues(
                             alpha: .35,
@@ -238,7 +238,6 @@ class _HexViewerPageState extends State<HexViewerPage> {
                             charWidth: headerCharW,
                             lineColor: lineColor,
                             strongColor: strongColor,
-                            drawBottom: false,
                           ),
                           child: Align(
                             alignment: Alignment.centerLeft,
@@ -255,7 +254,7 @@ class _HexViewerPageState extends State<HexViewerPage> {
                       Expanded(
                         child: ListView.builder(
                           controller: _scrollCtrl,
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
                           itemCount: rows,
                           itemExtent: 20,
                           itemBuilder: (context, i) {
@@ -334,7 +333,6 @@ class _HexGridPainter extends CustomPainter {
     required this.charWidth,
     required this.lineColor,
     required this.strongColor,
-    this.drawBottom = true,
   });
 
   final int bytesPerRow;
@@ -342,36 +340,29 @@ class _HexGridPainter extends CustomPainter {
   final double charWidth;
   final Color lineColor;
   final Color strongColor;
-  final bool drawBottom;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final vertical = Paint()
-      ..color = lineColor
-      ..strokeWidth = 0.7;
+    // 竖线落在字符空隙的中心，宽度 0.5、低透明度，避免压住数字；
+    // 不再绘制行间横线（横线会切到下一行的字符上沿）
+    final line = Paint()
+      ..color = lineColor.withValues(alpha: .3)
+      ..strokeWidth = 0.5;
     final strong = Paint()
       ..color = strongColor
-      ..strokeWidth = 0.8;
+      ..strokeWidth = 0.7;
 
+    // 偏移列与十六进制列之间的分隔线（空隙中心：第 9 个字符处）
     final offsetX = 9 * charWidth;
     canvas.drawLine(Offset(offsetX, 0), Offset(offsetX, size.height), strong);
+    // 每个字节之间的空隙中心：字节 i 占 2 字符 + 1 空格，空格中心 = 12.5 + 3i
     for (var i = 0; i < bytesPerRow - 1; i++) {
-      final x = (10 + 3 * i + 2.5) * charWidth;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), vertical);
+      final x = (12.5 + 3 * i) * charWidth;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
     }
     if (showAscii) {
       final asciiX = (10 + 3 * bytesPerRow) * charWidth;
       canvas.drawLine(Offset(asciiX, 0), Offset(asciiX, size.height), strong);
-    }
-    if (drawBottom) {
-      final y = size.height - 0.5;
-      canvas.drawLine(
-        Offset(0, y),
-        Offset(size.width, y),
-        Paint()
-          ..color = lineColor
-          ..strokeWidth = 0.8,
-      );
     }
   }
 
@@ -381,7 +372,6 @@ class _HexGridPainter extends CustomPainter {
         oldDelegate.showAscii != showAscii ||
         oldDelegate.charWidth != charWidth ||
         oldDelegate.lineColor != lineColor ||
-        oldDelegate.strongColor != strongColor ||
-        oldDelegate.drawBottom != drawBottom;
+        oldDelegate.strongColor != strongColor;
   }
 }

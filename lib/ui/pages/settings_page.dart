@@ -166,6 +166,63 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ]),
             const SizedBox(height: 14),
+            _section(context, '液态玻璃', icon: Icons.water_drop_outlined, [
+              SettingTile(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Text('液态程度', style: TextStyle(fontSize: 14)),
+                        const Spacer(),
+                        Text(
+                          '${s.glassLevel}%',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 3,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 7,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 14,
+                        ),
+                      ),
+                      child: Slider(
+                        value: s.glassLevel.toDouble(),
+                        min: 0,
+                        max: 100,
+                        divisions: 20,
+                        label: '${s.glassLevel}%',
+                        onChanged: (v) =>
+                            _state.setGlassLevel(v.round()),
+                      ),
+                    ),
+                    Text(
+                      '控制玻璃模糊强度：100% 为标准液态效果，调低更通透省电，0% 关闭模糊',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              SettingRow(
+                title: '动态去色',
+                subtitle: '玻璃显示区域对覆盖内容逐像素去色渲染',
+                trailing: GlassSwitch(
+                  value: s.glassDesaturate,
+                  onChanged: _state.setGlassDesaturate,
+                ),
+              ),
+            ]),
+            const SizedBox(height: 14),
             _section(context, '文件列表', icon: Icons.view_list_outlined, [
               SettingRow(
                 title: '默认视图',
