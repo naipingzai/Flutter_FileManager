@@ -69,7 +69,8 @@ class FileEntriesView extends StatelessWidget {
     final dimmed = _dimmed(e);
     final dark = glassIsDark(context);
     final showThumb = isMediaEntry(e) && !dimmed;
-    final radius = borderless ? 0.0 : kRadiusCard;
+    // 行样式与首页存储概览统一：圆角 14、行高（垂直 9）
+    const radius = kGlassInnerRadius;
     final fg = dimmed
         ? (dark ? Colors.white.withValues(alpha: .55) : scheme.onSurfaceVariant)
         : (dark ? Colors.white : scheme.onSurface);
@@ -86,16 +87,11 @@ class FileEntriesView extends StatelessWidget {
             : (pressed ? scheme.primary.withValues(alpha: .55) : null);
         return GlassSurface(
           shape: GlassShape.panel,
-          borderRadiusOverride: borderless
-              ? BorderRadius.zero
-              : BorderRadius.circular(radius),
+          borderRadiusOverride: BorderRadius.circular(radius),
           blur: false,
           border: !borderless,
           tintColor: tileTint,
-          padding: EdgeInsets.symmetric(
-            horizontal: borderless ? 4 : 10,
-            vertical: borderless ? 10 : 8,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
           child: Row(
             children: [
               if (showThumb)
@@ -266,7 +262,6 @@ class FileEntriesView extends StatelessWidget {
 
   Widget _scrollBody(BuildContext context) {
     final bottom = shrinkWrap ? 0.0 : 12 + DockSpace.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final scrollController = controller;
     if (shrinkWrap || scrollController == null) {
       // 嵌入外层滚动视图时不创建滚动条。
@@ -307,15 +302,7 @@ class FileEntriesView extends StatelessWidget {
         bottom,
       ),
       itemCount: entries.length,
-      separatorBuilder: (context, _) => borderless
-          ? Divider(
-              height: 1,
-              thickness: 1,
-              color: glassIsDark(context)
-                  ? Colors.white.withValues(alpha: .12)
-                  : scheme.outlineVariant.withValues(alpha: .7),
-            )
-          : const SizedBox(height: 8),
+      separatorBuilder: (context, _) => SizedBox(height: borderless ? 6 : 8),
       itemBuilder: (context, i) => _buildListTile(context, entries[i]),
     );
     if (shrinkWrap || scrollController == null) return list;
@@ -332,14 +319,13 @@ class FileEntriesView extends StatelessWidget {
 
   /// sliver 模式：SliverGrid / SliverList，条目随滚动懒构建
   Widget _sliverBody(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final pad = borderless ? 12.0 : 16.0;
     final bottom = 12 + DockSpace.of(context);
     if (viewMode == 'grid') {
       final columns = gridColumns.clamp(2, 5);
-      final outer = borderless ? 1.0 : 6.0;
       final gap = borderless ? 1.0 : 4.0;
       return SliverPadding(
-        padding: EdgeInsets.fromLTRB(outer, topPadding, outer, bottom),
+        padding: EdgeInsets.fromLTRB(pad, topPadding, pad, bottom),
         sliver: SliverGrid(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
@@ -363,23 +349,11 @@ class FileEntriesView extends StatelessWidget {
       ),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate(
-          (context, i) {
-            final tile = _buildListTile(context, entries[i]);
-            if (!borderless || i == entries.length - 1) return tile;
-            return Column(
-              children: [
-                tile,
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: glassIsDark(context)
-                      ? Colors.white.withValues(alpha: .12)
-                      : scheme.outlineVariant.withValues(alpha: .7),
-                ),
-              ],
-            );
-          },
           childCount: entries.length,
+          (context, i) => Padding(
+            padding: EdgeInsets.only(bottom: i == entries.length - 1 ? 0 : 6),
+            child: _buildListTile(context, entries[i]),
+          ),
         ),
       ),
     );

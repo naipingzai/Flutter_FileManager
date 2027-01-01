@@ -62,6 +62,9 @@ class _HomePageState extends State<HomePage> {
 
   AppState get _state => AppState.instance;
 
+  /// 行对齐基准边距：与文件行（borderless ? 12 : 16）一致
+  double get _pad => _state.settings.borderless ? 12 : 16;
+
   @override
   void initState() {
     super.initState();
@@ -378,13 +381,16 @@ class _HomePageState extends State<HomePage> {
                   if (_showPlaces)
                     SliverToBoxAdapter(
                       child: _quickPlaces.isEmpty
-                          ? const Padding(
-                              padding: EdgeInsets.fromLTRB(16, 18, 16, 18),
-                              child: Text('暂无可访问的常用目录',
+                          ? Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: _pad,
+                                vertical: 18,
+                              ),
+                              child: const Text('暂无可访问的常用目录',
                                   style: TextStyle(fontSize: 12)),
                             )
                           : Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              padding: EdgeInsets.symmetric(horizontal: _pad),
                               child: _quickPlacesGrid(context),
                             ),
                     ),
@@ -400,13 +406,16 @@ class _HomePageState extends State<HomePage> {
                   if (_showStats)
                     SliverToBoxAdapter(
                       child: _quickPlaces.isEmpty
-                          ? const Padding(
-                              padding: EdgeInsets.fromLTRB(16, 18, 16, 18),
-                              child: Text('暂无可统计的目录',
+                          ? Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: _pad,
+                                vertical: 18,
+                              ),
+                              child: const Text('暂无可统计的目录',
                                   style: TextStyle(fontSize: 12)),
                             )
                           : Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              padding: EdgeInsets.symmetric(horizontal: _pad),
                               child: _storageOverview(context),
                             ),
                     ),
@@ -601,7 +610,7 @@ class _HomePageState extends State<HomePage> {
     required VoidCallback onToggle,
   }) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 16, 4),
+      padding: EdgeInsets.fromLTRB(_pad, 0, _pad, 4),
       child: Row(
         children: [
           Text(
@@ -623,7 +632,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _dateHeader(String label) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 2, 16, 6),
+      padding: EdgeInsets.fromLTRB(_pad, 2, _pad, 6),
       child: Text(
         label,
         style: TextStyle(
