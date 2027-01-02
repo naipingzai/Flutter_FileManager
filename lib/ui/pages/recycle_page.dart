@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -7,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../../core/app_state.dart';
 import '../../core/file_service.dart';
 import '../../core/models.dart';
+import '../../core/native/native_core.dart';
 import '../file_tiles.dart';
 import '../operation_progress.dart';
 import '../page_nav.dart';
@@ -459,6 +461,28 @@ List<Map<String, dynamic>> _scanTrashSync(String trashRoot) {
   return out;
 }
 
-Future<List<Map<String, dynamic>>> _scanTrashInIsolate(String trashRoot) {
+Future<List<Map<String, dynamic>>> _scanTrashInIsolate(String trashRoot) async {
+  // 功能核心层（Rust）优先：条目格式与 FileEntry.toMap 对齐
+  final nativeJson = NativeCore.scanTrash(trashRoot);
+  if (nativeJson != null) {
+    try {
+      final raw = jsonDecode(nativeJson) as List;
+      return raw
+          .map((e) => {
+                'entry': {
+                  'name': e['name'],
+                  'path': e['path'],
+                  'isDirectory': e['is_dir'],
+                  'size': e['size'],
+                  'modified': e['mtime_ms'],
+                  'isHidden': false,
+                  'extension': '',
+                },
+                'origin': e['origin'],
+                'deletedAt': e['deleted_at_ms'],
+              })
+          .toList();
+    } catch (_) {}
+  }
   return Isolate.run(() => _scanTrashSync(trashRoot));
 }

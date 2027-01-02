@@ -61,6 +61,18 @@ c_string_fn!(fm_recursive_stats, |path: *const c_char| -> Option<String> {
     serde_json::to_string(&stats).ok()
 });
 
+/// 回收站扫描，JSON 数组：[{path,name,is_dir,size,mtime_ms,origin,deleted_at_ms}]
+c_string_fn!(fm_scan_trash, |trash_root: *const c_char| -> Option<String> {
+    let items = fs::scan_trash(&trash_root)?;
+    serde_json::to_string(&items).ok()
+});
+
+/// 清理工具扫描，JSON：{empty_files,empty_dirs,thumb_files,trash_items,thumbs_size,trash_size}
+c_string_fn!(fm_cleanup_scan, |root: *const c_char, app_root: *const c_char, trash_root: *const c_char| -> Option<String> {
+    let scan = fs::cleanup_scan(&root, &app_root, &trash_root)?;
+    serde_json::to_string(&scan).ok()
+});
+
 /// 首页最近文件扫描：roots（分号分隔）+ 一层子目录，按 mtime 倒序取 max 个
 c_string_fn!(fm_scan_recents, |roots: *const c_char, show_hidden: *const c_char, max: *const c_char| -> Option<String> {
     let show_hidden = show_hidden == "1" || show_hidden == "true";

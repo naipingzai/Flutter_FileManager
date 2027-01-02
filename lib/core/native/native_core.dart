@@ -106,4 +106,12 @@ class NativeCore {
   /// 首页最近文件扫描；失败返回 null
   static String? scanRecents(String roots, {bool showHidden = false, int max = 100}) =>
       _callString('fm_scan_recents', [roots, showHidden ? '1' : '0', '$max']);
+
+  /// 回收站扫描；失败返回 null
+  static String? scanTrash(String trashRoot) =>
+      _callString('fm_scan_trash', [trashRoot]);
+
+  /// 清理工具扫描；失败返回 null
+  static String? cleanupScan(String root, String appDataRoot, String trashRoot) =>
+      _callString('fm_cleanup_scan', [root, appDataRoot, trashRoot]);
 }

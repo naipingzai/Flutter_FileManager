@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -8,6 +9,7 @@ import '../../core/app_state.dart';
 import '../../core/file_service.dart';
 import '../../core/operation_history.dart';
 import '../../core/task_center.dart';
+import '../../core/native/native_core.dart';
 import '../backdrop.dart';
 import '../operation_progress.dart';
 import '../popups/toast.dart';
@@ -579,14 +581,6 @@ class _CleanupPageState extends State<CleanupPage> {
   }
 }
 
-Future<Map<String, dynamic>> _cleanupScanInIsolate(
-  String rootPath,
-  String appDataRoot,
-  String trashRoot,
-) {
-  return Isolate.run(() => _cleanupScanSync(rootPath, appDataRoot, trashRoot));
-}
-
 String _briefError(Object e) {
   final lines = e.toString().split('\n');
   final first = lines.isEmpty ? '' : lines.first.trim();
@@ -665,4 +659,28 @@ Map<String, dynamic> _cleanupScanSync(
     'thumbsSize': sizeOf(thumbsFiles),
     'trashSize': sizeOf(trashFiles),
   };
+}
+
+Future<Map<String, dynamic>> _cleanupScanInIsolate(
+  String rootPath,
+  String appDataRoot,
+  String trashRoot,
+) {
+  // 功能核心层（Rust）优先
+  final nativeJson =
+      NativeCore.cleanupScan(rootPath, appDataRoot, trashRoot);
+  if (nativeJson != null) {
+    try {
+      final m = jsonDecode(nativeJson) as Map;
+      return Future.value({
+        'emptyFiles': (m['empty_files'] as List).cast<String>(),
+        'emptyDirs': (m['empty_dirs'] as List).cast<String>(),
+        'thumbsFiles': (m['thumb_files'] as List).cast<String>(),
+        'trashItems': (m['trash_items'] as List).cast<String>(),
+        'thumbsSize': m['thumbs_size'],
+        'trashSize': m['trash_size'],
+      });
+    } catch (_) {}
+  }
+  return Isolate.run(() => _cleanupScanSync(rootPath, appDataRoot, trashRoot));
 }

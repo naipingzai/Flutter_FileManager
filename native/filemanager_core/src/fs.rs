@@ -158,6 +158,222 @@ fn push_entry(
     });
 }
 
+#[derive(Serialize)]
+pub(crate) struct TrashItem {
+    path: String,
+    name: String,
+    is_dir: bool,
+    size: u64,
+    mtime_ms: i64,
+    origin: String,
+    deleted_at_ms: i64,
+}
+
+/// 回收站扫描：遍历 trashRoot，读取 `<path>.__meta` 元信息
+pub(crate) fn scan_trash(trash_root: &str) -> Option<Vec<TrashItem>> {
+    let mut out = Vec::new();
+    let meta = std::fs::symlink_metadata(trash_root).ok()?;
+    if !meta.is_dir() {
+        return Some(out);
+    }
+    for entry in std::fs::read_dir(trash_root).ok()?.flatten() {
+        let path = entry.path();
+        let path_str = path.to_string_lossy().to_string();
+        if path_str.ends_with(".__meta") {
+            continue;
+        }
+        let m = match entry.metadata() {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        let mut origin = String::new();
+        let mut deleted_at_ms = 0i64;
+        if let Ok(text) = std::fs::read_to_string(format!("{}.__meta", path_str)) {
+            if let Ok(j) = serde_json::from_str::<serde_json::Value>(&text) {
+                origin = j
+                    .get("origin")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if let Some(s) = j.get("deleted_at").and_then(|v| v.as_str()) {
+                    deleted_at_ms = parse_iso8601_ms(s);
+                }
+            }
+        }
+        if deleted_at_ms == 0 {
+            deleted_at_ms = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+        }
+        out.push(TrashItem {
+            name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            is_dir: m.is_dir(),
+            size: if m.is_dir() { 0 } else { m.len() },
+            mtime_ms: m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0),
+            path: path_str,
+            origin,
+            deleted_at_ms,
+        });
+    }
+    Some(out)
+}
+
+/// 解析 ISO8601 时间为毫秒（简化：按 `YYYY-MM-DDTHH:MM:SS(.fff)` 处理，UTC）
+fn parse_iso8601_ms(s: &str) -> i64 {
+    // 去掉毫秒与时区，按 UTC 时间戳处理；本地时区偏移由 Dart 端校正展示
+    let cleaned: String = s
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '-' || *c == ':' || *c == '.')
+        .collect();
+    let parts: Vec<&str> = cleaned.split(|c| c == '-' || c == ':' || c == '.').collect();
+    if parts.len() < 6 {
+        return 0;
+    }
+    let year: i64 = parts[0].parse().unwrap_or(1970);
+    let month: i64 = parts[1].parse().unwrap_or(1);
+    let day: i64 = parts[2].parse().unwrap_or(1);
+    let hour: i64 = parts[3].parse().unwrap_or(0);
+    let min: i64 = parts[4].parse().unwrap_or(0);
+    let sec: i64 = parts[5].parse().unwrap_or(0);
+    // days from civil epoch
+    let mut days = 0i64;
+    for y in 1970..year {
+        days += if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 {
+            366
+        } else {
+            365
+        };
+    }
+    const MONTH_DAYS: [i64; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    for m in 0..(month - 1).clamp(0, 11) {
+        days += MONTH_DAYS[m as usize];
+    }
+    if month > 2 && ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) {
+        days += 1;
+    }
+    days += day - 1;
+    ((days * 24 + hour) * 60 + min) * 60 * 1000 + sec * 1000
+}
+
+#[derive(Serialize)]
+pub(crate) struct CleanupScan {
+    empty_files: Vec<String>,
+    empty_dirs: Vec<String>,
+    thumb_files: Vec<String>,
+    trash_items: Vec<String>,
+    thumbs_size: u64,
+    trash_size: u64,
+}
+
+fn collect_files(dir: &str, recursive: bool, skip_meta: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    let path = std::path::Path::new(dir);
+    if !path.is_dir() {
+        return out;
+    }
+    let mut stack = vec![path.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let meta = match entry.metadata() {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            if meta.is_dir() {
+                if recursive {
+                    stack.push(entry.path());
+                }
+            } else {
+                let p = entry.path().to_string_lossy().to_string();
+                if skip_meta && p.ends_with(".__meta") {
+                    continue;
+                }
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// 清理工具扫描：空文件 / 空目录 / 缩略图缓存 / 回收站内容
+pub(crate) fn cleanup_scan(
+    root: &str,
+    app_data_root: &str,
+    trash_root: &str,
+) -> Option<CleanupScan> {
+    let mut empty_files = Vec::new();
+    let mut empty_dirs = Vec::new();
+    if std::path::Path::new(root).is_dir() {
+        let mut stack = vec![std::path::PathBuf::from(root)];
+        while let Some(dir) = stack.pop() {
+            let entries = match std::fs::read_dir(&dir) {
+                Ok(e) => e,
+                Err(_) => continue,
+            };
+            let mut child_count = 0usize;
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') {
+                    continue;
+                }
+                let meta = match entry.metadata() {
+                    Ok(m) => m,
+                    Err(_) => continue,
+                };
+                if meta.is_dir() {
+                    child_count += 1;
+                    stack.push(entry.path());
+                } else if meta.is_file() {
+                    child_count += 1;
+                    if meta.len() == 0 {
+                        empty_files.push(entry.path().to_string_lossy().to_string());
+                    }
+                }
+            }
+            // 目录是否为空：再查一次原始列表（忽略隐藏项）
+            if child_count == 0 {
+                if let Ok(all) = std::fs::read_dir(&dir) {
+                    if all.count() == 0 {
+                        empty_dirs.push(dir.to_string_lossy().to_string());
+                    }
+                }
+            }
+        }
+    }
+    let thumb_dir = std::path::Path::new(app_data_root).join("thumbs");
+    let thumb_files = collect_files(&thumb_dir.to_string_lossy(), true, false);
+    let trash_items = collect_files(trash_root, true, true);
+    let size_of = |paths: &[String]| -> u64 {
+        paths
+            .iter()
+            .filter_map(|p| std::fs::metadata(p).ok())
+            .map(|m| m.len())
+            .sum()
+    };
+    Some(CleanupScan {
+        thumbs_size: size_of(&thumb_files),
+        trash_size: size_of(&trash_items),
+        empty_files,
+        empty_dirs,
+        thumb_files,
+        trash_items,
+    })
+}
+
 /// 递归统计目录大小 / 文件数 / 目录数
 #[derive(Serialize)]
 pub(crate) struct RecursiveStats {
