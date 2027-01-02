@@ -1,12 +1,11 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 
+import '../../core/app_state.dart';
 import '../../core/file_info_service.dart';
+import '../../core/media_playback.dart';
 import '../../core/models.dart';
 import '../../core/pcm_service.dart';
 import '../backdrop.dart';
@@ -33,8 +32,8 @@ class MediaViewerPage extends StatefulWidget {
 
 class _MediaViewerPageState extends State<MediaViewerPage>
     with WidgetsBindingObserver {
-  late final Player _player;
-  VideoController? _videoController;
+  MediaPlaybackController? _playback;
+  late bool _useNative;
   String _error = '';
   bool _playingBeforePause = false;
   bool _controlsVisible = true;
@@ -55,26 +54,57 @@ class _MediaViewerPageState extends State<MediaViewerPage>
     if (!_isVideo) {
       _loadingAudio = true;
       if (ext == 'pcm' || ext == 'raw') _pcmInfo = widget.pcmConfig;
+      _playback = MediaPlaybackController.create(useNative: false);
+    } else {
+      _useNative = AppState.instance.settings.preferNativePlayer;
+      _playback = MediaPlaybackController.create(useNative: _useNative);
     }
-    _player = Player();
-    if (_isVideo) {
-      _videoController = VideoController(
-        _player,
-        configuration: VideoControllerConfiguration(
-          enableHardwareAcceleration: !Platform.isLinux,
-        ),
-      );
-    }
-    _player.stream.error.listen((e) {
-      if (mounted) setState(() => _error = e);
-    });
     _initOpen();
+  }
+
+  Future<void> _openVideo({Duration? start}) async {
+    final ctrl = _playback;
+    if (ctrl == null) return;
+    try {
+      await ctrl.open(widget.entry.path, start: start);
+      _loadMediaInfo();
+    } catch (e) {
+      // 系统原生播放不支持该编码时，自动回退到 media_kit (mpv)
+      if (_useNative && mounted) {
+        setState(() => _useNative = false);
+        ctrl.dispose();
+        final mpv = MediaPlaybackController.create(useNative: false);
+        _playback = mpv;
+        try {
+          await mpv.open(widget.entry.path, start: start);
+          _loadMediaInfo();
+          return;
+        } catch (e2) {
+          if (mounted) setState(() => _error = '$e2');
+          return;
+        }
+      }
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  Future<void> _switchEngine() async {
+    if (!_isVideo) return;
+    final pos = _playback?.position ?? Duration.zero;
+    final wasPlaying = _playback?.playing ?? true;
+    _useNative = !_useNative;
+    AppState.instance.setPreferNativePlayer(_useNative);
+    _playback?.dispose();
+    final next = MediaPlaybackController.create(useNative: _useNative);
+    setState(() => _playback = next);
+    await next.open(widget.entry.path, start: pos > Duration.zero ? pos : null);
+    if (!wasPlaying) await next.pause();
+    if (mounted) setState(() {});
   }
 
   Future<void> _initOpen() async {
     if (_isVideo) {
-      _player.open(Media(widget.entry.path));
-      _loadMediaInfo();
+      await _openVideo();
       return;
     }
     final ext = widget.entry.extension;
@@ -102,7 +132,7 @@ class _MediaViewerPageState extends State<MediaViewerPage>
                 gains: _pcmGains,
               );
         if (!mounted) return;
-        await _player.open(Media(prepared));
+        await _playback?.open(prepared);
         _loadWaveform();
       } catch (e) {
         if (mounted) {
@@ -116,7 +146,7 @@ class _MediaViewerPageState extends State<MediaViewerPage>
       if (mounted) setState(() => _loadingAudio = false);
       return;
     }
-    await _player.open(Media(widget.entry.path));
+    await _playback?.open(widget.entry.path);
     if (mounted) setState(() => _loadingAudio = false);
   }
 
@@ -137,7 +167,7 @@ class _MediaViewerPageState extends State<MediaViewerPage>
   Future<void> _switchChannel(int? channel) async {
     final info = _pcmInfo;
     if (info == null || _pcmChannel == channel) return;
-    final pos = _player.state.position;
+    final pos = _playback?.position ?? Duration.zero;
     setState(() {
       _pcmChannel = channel;
       _preparingPcm = true;
@@ -150,8 +180,9 @@ class _MediaViewerPageState extends State<MediaViewerPage>
         gains: _pcmGains,
       );
       if (!mounted) return;
-      await _player.open(
-        Media(prepared, start: pos > Duration.zero ? pos : null),
+      await _playback?.open(
+        prepared,
+        start: pos > Duration.zero ? pos : null,
       );
       if (mounted) setState(() => _preparingPcm = false);
     } catch (e) {
@@ -173,17 +204,19 @@ class _MediaViewerPageState extends State<MediaViewerPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final ctrl = _playback;
+    if (ctrl == null) return;
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
-      if (_player.state.playing) {
+      if (ctrl.playing) {
         _playingBeforePause = true;
-        _player.pause();
+        ctrl.pause();
       }
     } else if (state == AppLifecycleState.resumed) {
       if (_playingBeforePause) {
         _playingBeforePause = false;
-        _player.play();
+        ctrl.play();
       }
     }
   }
@@ -191,7 +224,7 @@ class _MediaViewerPageState extends State<MediaViewerPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _player.dispose();
+    _playback?.dispose();
     super.dispose();
   }
 
@@ -295,25 +328,37 @@ class _MediaViewerPageState extends State<MediaViewerPage>
             icon: Icons.arrow_back,
             onPressed: () => Navigator.pop(context),
           ),
+          const Spacer(),
+          if (_isVideo)
+            GlassChip(
+              label: _useNative ? '原生播放' : 'MPV 播放',
+              selected: _useNative,
+              onTap: _switchEngine,
+            ),
         ],
       ),
     );
   }
 
   Widget _videoBody(BuildContext context) {
+    final ctrl = _playback;
+    if (ctrl == null) {
+      return const CenteredLoadingBox(label: '正在加载视频…');
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _toggleControls,
-      child: StreamBuilder<VideoParams>(
-        stream: _player.stream.videoParams,
+      child: StreamBuilder<({int width, int height})?>(
+        stream: ctrl.videoSizeStream,
+        initialData: ctrl.videoSize,
         builder: (context, snap) {
           // 进度条贴视频内容区域底部：fit contain 时计算黑边高度
           var contentBottom = 0.0;
           final vp = snap.data;
-          if (vp != null && (vp.dw ?? 0) > 0 && (vp.dh ?? 0) > 0) {
+          if (vp != null && vp.width > 0 && vp.height > 0) {
             final size = MediaQuery.sizeOf(context);
-            final vw = vp.dw!.toDouble();
-            final vh = vp.dh!.toDouble();
+            final vw = vp.width.toDouble();
+            final vh = vp.height.toDouble();
             final scale = math.min(size.width / vw, size.height / vh);
             final contentH = vh * scale;
             final centerOffset = (size.height - contentH) / 2;
@@ -323,12 +368,7 @@ class _MediaViewerPageState extends State<MediaViewerPage>
             fit: StackFit.expand,
             children: [
               Positioned.fill(
-                child: Video(
-                  controller: _videoController!,
-                  controls: NoVideoControls,
-                  fit: BoxFit.contain,
-                  fill: Colors.transparent,
-                ),
+                child: ctrl.buildVideoView(fit: BoxFit.contain),
               ),
               if (snap.data == null) const CenteredLoadingBox(label: '正在加载视频…'),
               Positioned(
@@ -336,14 +376,16 @@ class _MediaViewerPageState extends State<MediaViewerPage>
                 right: 16,
                 bottom: contentBottom + 12,
                 child: IgnorePointer(
-                  ignoring: !_controlsVisible,
+                  ignoring: !_controlsVisible || !ctrl.isReady,
                   child: AnimatedOpacity(
-                    opacity: _controlsVisible ? 1 : 0,
+                    opacity: _controlsVisible && ctrl.isReady ? 1 : 0,
                     duration: const Duration(milliseconds: 200),
                     child: VideoSeekControls(
-                      player: _player,
+                      controller: ctrl,
                       foreground: Colors.white,
                       onInteraction: _pokeControls,
+                      useNativeEngine: _useNative,
+                      onToggleEngine: _switchEngine,
                     ),
                   ),
                 ),
@@ -418,7 +460,7 @@ class _MediaViewerPageState extends State<MediaViewerPage>
                     SizedBox(
                       width: 420,
                       child: VideoSeekControls(
-                        player: _player,
+                        controller: _playback!,
                         foreground: Colors.white,
                       ),
                     ),
@@ -602,9 +644,9 @@ class _MediaViewerPageState extends State<MediaViewerPage>
 
   Future<void> _setGain(int channel, double db) async {
     final info = _pcmInfo;
-    if (info == null) return;
+    if (info == null || _playback == null) return;
     _pcmGains[channel] = db;
-    final pos = _player.state.position;
+    final pos = _playback!.position;
     setState(() => _preparingPcm = true);
     try {
       final prepared = await PcmService.prepare(
@@ -614,8 +656,9 @@ class _MediaViewerPageState extends State<MediaViewerPage>
         gains: _pcmGains,
       );
       if (!mounted) return;
-      await _player.open(
-        Media(prepared, start: pos > Duration.zero ? pos : null),
+      await _playback!.open(
+        prepared,
+        start: pos > Duration.zero ? pos : null,
       );
       if (mounted) setState(() => _preparingPcm = false);
     } catch (e) {

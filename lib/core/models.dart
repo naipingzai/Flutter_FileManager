@@ -72,6 +72,7 @@ class AppSettings {
   int glassLevel; // 液态玻璃液态程度（0 ~ 100，控制模糊强度）
   bool glassAdaptiveColor; // 动态取色：玻璃从覆盖内容中提取实际颜色渲染
   bool showLineNumbers; // 文本编辑器显示行号（默认关闭）
+  bool preferNativePlayer; // 视频播放优先走系统原生（ExoPlayer / AVPlayer），关闭则走 media_kit (mpv)
   List<String> recentDirs; // 最近访问目录
   Map<String, int> videoPositions; // 视频路径 → 上次播放位置（毫秒）
   Map<String, String> dirViewModes; // 目录路径 → 该目录最近使用的显示模式
@@ -92,6 +93,7 @@ class AppSettings {
     this.glassLevel = 100,
     this.glassAdaptiveColor = false,
     this.showLineNumbers = false,
+    this.preferNativePlayer = true,
     List<String>? recentDirs,
     Map<String, int>? videoPositions,
     Map<String, String>? dirViewModes,
@@ -135,6 +137,7 @@ class AppSettings {
       glassLevel: ((j['glass_level'] as num?)?.toInt() ?? 100).clamp(0, 100),
       glassAdaptiveColor: j['glass_adaptive_color'] as bool? ?? false,
       showLineNumbers: j['show_line_numbers'] as bool? ?? false,
+      preferNativePlayer: j['prefer_native_player'] as bool? ?? true,
       recentDirs: recentDirs,
       videoPositions: videoPositions,
       dirViewModes: modes,
@@ -157,6 +160,7 @@ class AppSettings {
     'glass_level': glassLevel,
     'glass_adaptive_color': glassAdaptiveColor,
     'show_line_numbers': showLineNumbers,
+    'prefer_native_player': preferNativePlayer,
     'recent_dirs': recentDirs,
     'video_positions': videoPositions,
     'dir_view_modes': dirViewModes,

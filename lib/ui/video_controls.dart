@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart' as mk;
 
 import '../core/app_state.dart';
+import '../core/media_playback.dart';
 import 'glass.dart';
 
-/// 液态玻璃风格视频控制条：时间进度条、媒体切换、播放控制与倍速/循环/字幕
+/// 液态玻璃风格视频控制条：时间进度条、媒体切换、播放控制、倍速/循环/字幕与引擎切换（原生/MPV）
 class VideoSeekControls extends StatefulWidget {
   const VideoSeekControls({
     super.key,
-    required this.player,
+    required this.controller,
     required this.foreground,
     this.step = 10,
     this.onInteraction,
@@ -21,9 +21,11 @@ class VideoSeekControls extends StatefulWidget {
     this.onToggleLoop,
     this.subtitleOn = false,
     this.onToggleSubtitle,
+    this.useNativeEngine,
+    this.onToggleEngine,
   });
 
-  final mk.Player player;
+  final MediaPlaybackController controller;
   final Color foreground;
   final int step;
   final VoidCallback? onInteraction;
@@ -36,6 +38,10 @@ class VideoSeekControls extends StatefulWidget {
   final VoidCallback? onToggleLoop;
   final bool subtitleOn;
   final VoidCallback? onToggleSubtitle;
+
+  /// 当前是否为系统原生内核；非空时显示“原生 / MPV”切换按钮
+  final bool? useNativeEngine;
+  final VoidCallback? onToggleEngine;
 
   @override
   State<VideoSeekControls> createState() => _VideoSeekControlsState();
@@ -51,23 +57,23 @@ class _VideoSeekControlsState extends State<VideoSeekControls> {
   }
 
   void _seekTo(Duration target) {
-    final dur = widget.player.state.duration;
+    final dur = widget.controller.duration;
     final clamped = target < Duration.zero
         ? Duration.zero
         : (target > dur && dur > Duration.zero ? dur : target);
-    widget.player.seek(clamped);
+    widget.controller.seek(clamped);
   }
 
   void _seekRel(int seconds) =>
-      _seekTo(widget.player.state.position + Duration(seconds: seconds));
+      _seekTo(widget.controller.position + Duration(seconds: seconds));
 
   void _poke() => widget.onInteraction?.call();
 
   Future<void> _togglePlay() async {
-    if (widget.player.state.playing) {
-      await widget.player.pause();
+    if (widget.controller.playing) {
+      await widget.controller.pause();
     } else {
-      await widget.player.play();
+      await widget.controller.play();
     }
   }
 
@@ -182,23 +188,25 @@ class _VideoSeekControlsState extends State<VideoSeekControls> {
       tintColor: Colors.black,
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
       child: StreamBuilder<bool>(
-        stream: widget.player.stream.playing,
-        initialData: widget.player.state.playing,
+        stream: widget.controller.playingStream,
+        initialData: widget.controller.playing,
         builder: (context, playingSnap) {
           final playing = playingSnap.data ?? false;
           return StreamBuilder<Duration>(
-            stream: widget.player.stream.duration,
+            stream: widget.controller.durationStream,
+            initialData: widget.controller.duration,
             builder: (context, durSnap) {
               final durMs =
-                  (durSnap.data ?? widget.player.state.duration).inMilliseconds;
+                  (durSnap.data ?? widget.controller.duration).inMilliseconds;
               // 媒体时长就绪后才允许显示与拖动进度；未就绪时保持空进度状态
               final ready = durMs > 0;
               return StreamBuilder<Duration>(
-                stream: widget.player.stream.position,
+                stream: widget.controller.positionStream,
+                initialData: widget.controller.position,
                 builder: (context, posSnap) {
                   final posMs = ready
                       ? (_dragMs ??
-                              (posSnap.data ?? widget.player.state.position)
+                              (posSnap.data ?? widget.controller.position)
                                   .inMilliseconds)
                           .clamp(0, durMs)
                           .toInt()
@@ -326,6 +334,17 @@ class _VideoSeekControlsState extends State<VideoSeekControls> {
                               icon: Icons.closed_caption,
                               tooltip: widget.subtitleOn ? '关闭字幕' : '加载字幕',
                               onTap: widget.onToggleSubtitle!,
+                            ),
+                          if (widget.onToggleEngine != null)
+                            _optionButton(
+                              active: widget.useNativeEngine ?? true,
+                              label: (widget.useNativeEngine ?? true)
+                                  ? '原生'
+                                  : 'MPV',
+                              tooltip: (widget.useNativeEngine ?? true)
+                                  ? '当前：系统原生播放，点击切换 MPV'
+                                  : '当前：MPV 播放，点击切换系统原生',
+                              onTap: widget.onToggleEngine!,
                             ),
                           if (widget.showMediaNavigation)
                             _controlButton(

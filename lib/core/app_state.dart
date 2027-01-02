@@ -223,4 +223,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await _save();
   }
+
+  Future<void> setPreferNativePlayer(bool value) async {
+    settings.preferNativePlayer = value;
+    notifyListeners();
+    await _save();
+  }
 }

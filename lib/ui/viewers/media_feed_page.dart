@@ -1,14 +1,12 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/app_state.dart';
+import '../../core/media_playback.dart';
 import '../../core/models.dart';
 import '../app_image.dart';
 import '../backdrop.dart';
@@ -42,17 +40,34 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
   final _stripCtrl = ScrollController();
   int _index = 0;
   bool _chromeVisible = true;
+  late bool _useNative;
+  int _engineEpoch = 0;
 
-  void _toggleChrome() {
-    setState(() => _chromeVisible = !_chromeVisible);
-  }
+  FileEntry? get _currentEntry =>
+      widget.entries.isEmpty
+          ? null
+          : widget.entries[_index.clamp(0, widget.entries.length - 1)];
 
   @override
   void initState() {
     super.initState();
+    _useNative = AppState.instance.settings.preferNativePlayer;
     _index = widget.initialIndex.clamp(0, widget.entries.length - 1);
     _pageCtrl = PageController(initialPage: _index);
     WidgetsBinding.instance.addPostFrameCallback((_) => _centerStrip(_index));
+  }
+
+  void _switchEngine() {
+    final next = !_useNative;
+    setState(() {
+      _useNative = next;
+      _engineEpoch++;
+    });
+    AppState.instance.setPreferNativePlayer(next);
+  }
+
+  void _toggleChrome() {
+    setState(() => _chromeVisible = !_chromeVisible);
   }
 
   @override
@@ -180,11 +195,13 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
                       final page =
                           FileOpenService.kindOf(entry.extension) == 'video'
                           ? _VideoPageView(
-                              key: ValueKey(entry.path),
+                              key: ValueKey('${entry.path}|$_useNative|$_engineEpoch'),
                               entry: entry,
                               active: i == _index,
+                              useNative: _useNative,
                               chromeVisible: _chromeVisible,
                               onToggleChrome: _toggleChrome,
+                              onFallbackToMpv: _switchEngine,
                               showNavigation: widget.entries.length > 1,
                               onPrevious: i > 0 ? () => _jumpTo(i - 1) : null,
                               onNext: i < widget.entries.length - 1
@@ -247,6 +264,20 @@ class _MediaFeedPageState extends State<MediaFeedPage> {
                                 ? _buildStrip(context)
                                 : const SizedBox.shrink(),
                           ),
+                          // 播放引擎切换（仅当前是视频时显示）
+                          if (_currentEntry != null &&
+                              FileOpenService.kindOf(
+                                    _currentEntry!.extension,
+                                  ) ==
+                                  'video')
+                            Padding(
+                              padding: const EdgeInsets.only(left: 10),
+                              child: GlassChip(
+                                label: _useNative ? '原生' : 'MPV',
+                                selected: _useNative,
+                                onTap: _switchEngine,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -296,14 +327,16 @@ class _ImagePageView extends StatelessWidget {
   }
 }
 
-/// 视频：media_kit 播放，统一显示框与控制条，后台挂起自动暂停
+/// 视频：双引擎播放（系统原生优先，可切换 media_kit / mpv，失败自动回退）
 class _VideoPageView extends StatefulWidget {
   const _VideoPageView({
     super.key,
     required this.entry,
     required this.active,
+    required this.useNative,
     required this.chromeVisible,
     required this.onToggleChrome,
+    this.onFallbackToMpv,
     this.showNavigation = false,
     this.onPrevious,
     this.onNext,
@@ -311,8 +344,10 @@ class _VideoPageView extends StatefulWidget {
 
   final FileEntry entry;
   final bool active;
+  final bool useNative;
   final bool chromeVisible;
   final VoidCallback onToggleChrome;
+  final VoidCallback? onFallbackToMpv;
   final bool showNavigation;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
@@ -323,128 +358,98 @@ class _VideoPageView extends StatefulWidget {
 
 class _VideoPageViewState extends State<_VideoPageView>
     with WidgetsBindingObserver {
+  late final MediaPlaybackController _ctrl;
   bool _opened = false;
   bool _playingBeforePause = false;
+  bool _pausedByDeactivation = false;
   bool _controlsVisible = true;
   bool _loop = false;
   bool _subtitleOn = false;
   double _rate = 1.0;
   String? _subtitlePath;
-  StreamSubscription<Duration>? _positionSub;
-  Duration _lastPosition = Duration.zero;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Player 延迟到当前页激活时再创建：PageView 预构建相邻页，
-    // 提前初始化 mpv 会导致滑动时明显卡顿
+    _ctrl = MediaPlaybackController.create(useNative: widget.useNative);
     if (widget.active) _open();
   }
-
-  Player get _player => _playerInstance ??= Player();
-  VideoController get _controller => _controllerInstance ??= VideoController(
-        _player,
-        configuration: VideoControllerConfiguration(
-          enableHardwareAcceleration: !Platform.isLinux,
-        ),
-      );
-  Player? _playerInstance;
-  VideoController? _controllerInstance;
 
   @override
   void didUpdateWidget(_VideoPageView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active) {
-      final p = _playerInstance;
       if (!_opened) {
-        if (!_openScheduled) _openDeferred();
-      } else if (p != null) {
-        // 切回本页：校准进度（播放器可能在后台丢失位置）后恢复播放
+        _open();
+      } else if (_pausedByDeactivation) {
+        _pausedByDeactivation = false;
         final saved =
             AppState.instance.videoPosition(widget.entry.path) ?? 0;
-        final posMs = p.state.position.inMilliseconds;
+        final posMs = _ctrl.position.inMilliseconds;
         if (saved > 0 && (posMs - saved).abs() > 1500) {
-          p.seek(Duration(milliseconds: saved));
+          _ctrl.seek(Duration(milliseconds: saved));
         }
-        if (_pausedByDeactivation) {
-          _pausedByDeactivation = false;
-          p.play();
-        }
+        _ctrl.play();
       }
       return;
     }
-    final p = _playerInstance;
-    if (p != null) {
-      // 切走即保存进度，供恢复与下次打开续播
-      final posMs = p.state.position.inMilliseconds;
-      final durMs = p.state.duration.inMilliseconds;
-      final saveMs = (durMs > 0 && durMs - posMs < 3000) ? 0 : posMs;
-      if (posMs > 0) {
-        AppState.instance.saveVideoPosition(widget.entry.path, saveMs);
-      }
-      if (p.state.playing) {
+    if (_opened) {
+      _savePosition();
+      if (_ctrl.playing) {
         _pausedByDeactivation = true;
-        p.pause();
+        _ctrl.pause();
       }
     }
   }
 
-  int _openToken = 0;
-  bool _openScheduled = false;
-  bool _pausedByDeactivation = false;
-
-  /// 滑动到位后再开播：避免页面滑动动画与 mpv 初始化同时发生造成掉帧；
-  /// 调度期间不重复调度，滑动动画继续切走则取消
-  void _openDeferred() {
-    if (_openScheduled) return;
-    _openScheduled = true;
-    final token = ++_openToken;
-    Future.delayed(const Duration(milliseconds: 140), () {
-      _openScheduled = false;
-      if (token != _openToken || !widget.active || !mounted) return;
-      _open();
-      if (mounted) setState(() {});
-    });
+  void _savePosition() {
+    final snap = _ctrl.snapshotPosition();
+    final durMs = snap.durationMs;
+    final posMs = snap.positionMs;
+    final saveMs = (durMs > 0 && durMs - posMs < 3000) ? 0 : posMs;
+    if (posMs > 0) {
+      AppState.instance.saveVideoPosition(widget.entry.path, saveMs);
+    }
   }
 
-  void _open() {
+  Future<void> _open() async {
     if (_opened) return;
     _opened = true;
-    _positionSub = _player.stream.position.listen((pos) {
-      _lastPosition = pos;
-    });
     final savedMs = AppState.instance.videoPosition(widget.entry.path) ?? 0;
-    _player.open(
-      Media(
+    final sub = await _findSubtitlePath();
+    if (!mounted || !widget.active) return;
+    try {
+      await _ctrl.open(
         widget.entry.path,
         start: savedMs > 0 ? Duration(milliseconds: savedMs) : null,
-      ),
-    );
-    _player.setRate(_rate);
-    _player.setPlaylistMode(_loop ? PlaylistMode.loop : PlaylistMode.none);
-    _player.play();
-    _findSubtitle();
+        rate: _rate,
+        loop: _loop,
+        subtitlePath: sub,
+      );
+      if (mounted) setState(() {});
+    } catch (_) {
+      // 系统原生播放器不支持该编码时，自动回退到 media_kit (mpv)
+      if (widget.useNative && mounted) {
+        widget.onFallbackToMpv?.call();
+      }
+    }
   }
 
-  Future<void> _findSubtitle() async {
+  Future<String?> _findSubtitlePath() async {
     final dir = p.dirname(widget.entry.path);
     final base = p.basenameWithoutExtension(widget.entry.path);
     for (final ext in ['srt', 'vtt', 'ass', 'ssa']) {
       final file = File(p.join(dir, '$base.$ext'));
       if (!await file.exists()) continue;
-      if (!mounted) return;
+      if (!mounted) return null;
       setState(() {
         _subtitlePath = file.path;
         _subtitleOn = true;
       });
-      try {
-        await _player.setSubtitleTrack(
-          SubtitleTrack.uri(Uri.file(file.path).toString()),
-        );
-      } catch (_) {}
-      return;
+      return file.path;
     }
+    return null;
   }
 
   void _cycleSpeed() {
@@ -452,23 +457,19 @@ class _VideoPageViewState extends State<_VideoPageView>
     final index = speeds.indexOf(_rate);
     final next = speeds[(index + 1) % speeds.length];
     setState(() => _rate = next);
-    _player.setRate(next);
+    _ctrl.setRate(next);
   }
 
   void _toggleLoop() {
     setState(() => _loop = !_loop);
-    _player.setPlaylistMode(_loop ? PlaylistMode.loop : PlaylistMode.none);
+    _ctrl.setLoop(_loop);
   }
 
   void _toggleSubtitle() {
     final path = _subtitlePath;
     if (path == null) return;
     setState(() => _subtitleOn = !_subtitleOn);
-    _player.setSubtitleTrack(
-      _subtitleOn
-          ? SubtitleTrack.uri(Uri.file(path).toString())
-          : SubtitleTrack.no(),
-    );
+    _ctrl.setSubtitleFile(_subtitleOn ? path : null);
   }
 
   void _pokeControls() {
@@ -479,42 +480,33 @@ class _VideoPageViewState extends State<_VideoPageView>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final player = _playerInstance;
-    if (player == null) return;
+    if (!_opened) return;
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
-      if (player.state.playing) {
+      if (_ctrl.playing) {
         _playingBeforePause = true;
-        player.pause();
+        _ctrl.pause();
       }
     } else if (state == AppLifecycleState.resumed) {
       if (_playingBeforePause) {
         _playingBeforePause = false;
-        if (widget.active) player.play();
+        if (widget.active) _ctrl.play();
       }
     }
   }
 
   @override
   void dispose() {
-    final player = _playerInstance;
-    if (player != null) {
-      final durMs = player.state.duration.inMilliseconds;
-      final posMs = _lastPosition.inMilliseconds;
-      final saveMs = (durMs > 0 && durMs - posMs < 3000) ? 0 : posMs;
-      AppState.instance.saveVideoPosition(widget.entry.path, saveMs);
-      player.dispose();
-    }
-    _positionSub?.cancel();
+    if (_opened) _savePosition();
+    _ctrl.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final player = _playerInstance;
-    if (player == null) {
+    if (!_opened) {
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onToggleChrome,
@@ -524,17 +516,18 @@ class _VideoPageViewState extends State<_VideoPageView>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onToggleChrome,
-      child: StreamBuilder<VideoParams>(
-        stream: player.stream.videoParams,
+      child: StreamBuilder<({int width, int height})?>(
+        stream: _ctrl.videoSizeStream,
+        initialData: _ctrl.videoSize,
         builder: (context, snap) {
-          final loaded = snap.data != null;
+          final loaded = _ctrl.isReady || snap.data != null;
           // 进度条贴视频内容区域底部（fit contain 时的实际显示范围）
           var contentBottom = 0.0;
           final vp = snap.data;
-          if (vp != null && (vp.dw ?? 0) > 0 && (vp.dh ?? 0) > 0) {
+          if (vp != null && vp.width > 0 && vp.height > 0) {
             final size = MediaQuery.sizeOf(context);
-            final vw = vp.dw!.toDouble();
-            final vh = vp.dh!.toDouble();
+            final vw = vp.width.toDouble();
+            final vh = vp.height.toDouble();
             final scale = math.min(size.width / vw, size.height / vh);
             final contentH = vh * scale;
             final centerOffset = (size.height - contentH) / 2;
@@ -544,12 +537,7 @@ class _VideoPageViewState extends State<_VideoPageView>
             fit: StackFit.expand,
             children: [
               Positioned.fill(
-                child: Video(
-                  controller: _controller,
-                  controls: NoVideoControls,
-                  fit: BoxFit.contain,
-                  fill: Colors.transparent,
-                ),
+                child: _ctrl.buildVideoView(fit: BoxFit.contain),
               ),
               if (!loaded) const CenteredLoadingBox(label: '正在加载视频…'),
               Positioned(
@@ -570,7 +558,7 @@ class _VideoPageViewState extends State<_VideoPageView>
                         : 0,
                     duration: const Duration(milliseconds: 200),
                     child: VideoSeekControls(
-                      player: player,
+                      controller: _ctrl,
                       foreground: Colors.white,
                       onInteraction: _pokeControls,
                       showMediaNavigation: widget.showNavigation,
@@ -584,6 +572,8 @@ class _VideoPageViewState extends State<_VideoPageView>
                       onToggleSubtitle: _subtitlePath == null
                           ? null
                           : _toggleSubtitle,
+                      useNativeEngine: widget.useNative,
+                      onToggleEngine: widget.onFallbackToMpv,
                     ),
                   ),
                 ),
