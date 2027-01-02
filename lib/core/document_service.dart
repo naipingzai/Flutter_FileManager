@@ -6,6 +6,8 @@ import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import 'native/native_core.dart';
+
 class DocumentException implements Exception {
   DocumentException(this.message);
   final String message;
@@ -20,6 +22,14 @@ class DocumentService {
 
   static Future<String> extractText(String path, String ext) {
     final normalized = ext.toLowerCase();
+    // 功能核心层（Rust）优先：docx/xlsx/pptx/odf/rtf/epub
+    const nativeFormats = {
+      'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'epub',
+    };
+    if (nativeFormats.contains(normalized)) {
+      final native = NativeCore.docText(path, normalized);
+      if (native != null) return Future.value(native);
+    }
     return Isolate.run(() => _extractDocumentSync(path, normalized));
   }
 

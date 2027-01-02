@@ -5,12 +5,15 @@ use std::io::Read;
 
 use serde::Serialize;
 use sha2::Digest;
+use sha2::digest::DynDigest;
+
+// DynDigest：digest 0.10 的动态派发兼容包装（Digest 本身不含 vtable）
 
 /// 计算文件哈希；IO 失败返回 None
 pub(crate) fn hash_file(path: &str, algo: &str) -> Option<String> {
     let mut file = std::fs::File::open(path).ok()?;
     let mut buffer = [0u8; 64 * 1024];
-    let mut hasher: Box<dyn Digest> = match algo {
+    let mut hasher: Box<dyn DynDigest> = match algo {
         "sha1" => Box::new(sha1::Sha1::new()),
         "md5" => Box::new(md5::Md5::new()),
         _ => Box::new(sha2::Sha256::new()),

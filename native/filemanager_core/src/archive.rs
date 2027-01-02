@@ -222,7 +222,7 @@ pub(crate) fn extract(path: &str, dest_dir: &str) -> Result<u64, String> {
             continue;
         }
         let out_path = match entry.path() {
-            Ok(p) => match Path::new(p).file_name() {
+            Ok(ref p) => match p.file_name() {
                 Some(n) => Path::new(dest_dir).join(n),
                 None => continue,
             },

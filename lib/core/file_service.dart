@@ -65,6 +65,8 @@ class FileService {
 
   /// 目标目录内不重名的路径：同名时追加 (1) (2) 序号
   static String uniqueChildPath(String dir, String name) {
+    final r = NativeCore.ops(op: 'unique', a: dir, b: name);
+    if (r != null && r.ok) return r.path;
     final ext = p.extension(name);
     final base = p.basenameWithoutExtension(name);
     var candidate = p.join(dir, name);
@@ -154,10 +156,14 @@ class FileService {
   static Future<bool> delete(String path) async {
     final type = FileSystemEntity.typeSync(path);
     if (type == FileSystemEntityType.notFound) return false;
-    if (type == FileSystemEntityType.directory) {
-      await Directory(path).delete(recursive: true);
-    } else {
-      await File(path).delete();
+    final r = NativeCore.ops(op: 'delete', a: path);
+    if (r != null && !r.ok) throw FileListException(r.error ?? '删除失败');
+    if (r == null) {
+      if (type == FileSystemEntityType.directory) {
+        await Directory(path).delete(recursive: true);
+      } else {
+        await File(path).delete();
+      }
     }
     removeFromClipboard(path);
     clipboardPaths.removeWhere((cp) => cp.startsWith('$path/'));

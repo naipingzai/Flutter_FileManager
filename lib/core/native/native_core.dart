@@ -99,6 +99,10 @@ class NativeCore {
   static String? hashFile(String path, String algorithm) =>
       _callString('fm_hash_file', [path, algorithm]);
 
+  /// 文档文本提取；失败返回 null
+  static String? docText(String path, String ext) =>
+      _callString('fm_doc_text', [path, ext]);
+
   /// 枚举目录内容；失败返回 null
   static String? listDir(String path, {bool showHidden = false}) =>
       _callString('fm_list_dir', [path, showHidden ? '1' : '0']);

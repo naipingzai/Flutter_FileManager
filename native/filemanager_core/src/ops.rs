@@ -21,7 +21,7 @@ pub(crate) fn unique_child_path(dir: &str, name: &str) -> String {
         return candidate.to_string_lossy().to_string();
     }
     let (stem, ext) = stem_ext(name);
-    for i in 2..10000 {
+    for i in 1..10000 {
         candidate = join(dir, &format!("{} ({}){}", stem, i, ext));
         if !candidate.exists() {
             return candidate.to_string_lossy().to_string();
@@ -233,24 +233,42 @@ pub(crate) fn ops_call(
     b: &str,
     c: &str,
 ) -> Option<String> {
-    let result: Option<Result<String, String>> = std::panic::catch_unwind(|| match op {
-        "create_dir" => Some(create_entry(a, b, true)),
-        "create_file" => Some(create_entry(a, b, false)),
-        "rename" => Some(rename_path(a, b)),
-        "trash" => Some(trash(a, b)),
-        "restore" => Some(restore(a)),
-        "transfer" => Some(transfer(a, b, c, true)),
-        "copy" => Some(transfer(a, b, c, false)),
-        "unique" => Some(Ok(unique_child_path(a, b))),
-        _ => None,
-    })
-    .unwrap_or(None);
-    let value = result?; // None → 让上层回退 Dart 实现
-    let payload = match value {
-        Ok(path) => serde_json::json!({ "ok": true, "path": path }),
-        Err(err) => serde_json::json!({ "ok": false, "error": err }),
+    let inner = |op: &str| -> Result<String, String> {
+        match op {
+            "create_dir" => create_entry(a, b, true),
+            "create_file" => create_entry(a, b, false),
+            "rename" => rename_path(a, b),
+            "trash" => trash(a, b),
+            "restore" => restore(a),
+            "transfer" => transfer(a, b, c, true),
+            "copy" => transfer(a, b, c, false),
+            "unique" => Ok(unique_child_path(a, b)),
+            "delete" => {
+                let meta = std::fs::symlink_metadata(a).map_err(|e| e.to_string())?;
+                if meta.is_dir() {
+                    std::fs::remove_dir_all(a).map_err(|e| e.to_string())?;
+                } else {
+                    std::fs::remove_file(a).map_err(|e| e.to_string())?;
+                }
+                Ok(a.to_string())
+            }
+            "exists" => {
+                Ok(if Path::new(a).exists() { "1" } else { "0" }.to_string())
+            }
+            _ => Ok("__unknown_op__".to_string()),
+        }
     };
-    serde_json::to_string(&payload).ok()
+    let value =
+        std::panic::catch_unwind(|| inner(op)).unwrap_or(Err("panic".into()));
+    match value {
+        Ok(s) if s == "__unknown_op__" => return None,
+        Ok(path) => Some(
+            serde_json::json!({ "ok": true, "path": path }).to_string(),
+        ),
+        Err(e) => Some(
+            serde_json::json!({ "ok": false, "error": e }).to_string(),
+        ),
+    }
 }
 
 #[allow(dead_code)]
