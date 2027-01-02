@@ -26,7 +26,7 @@ class NativeCore {
     return _lib != null;
   }
 
-  String? version() {
+  static String? version() {
     if (!available) return null;
     final fn = _lib!
         .lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>(
@@ -36,7 +36,7 @@ class NativeCore {
   }
 
   /// 计算文件哈希；失败返回 null（调用方回退 Dart 实现）
-  String? hashFile(String path, String algorithm) {
+  static String? hashFile(String path, String algorithm) {
     if (!available) return null;
     final fn = _lib!.lookupFunction<
         Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>),
