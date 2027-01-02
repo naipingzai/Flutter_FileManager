@@ -18,9 +18,15 @@ class NativeCore {
   static bool _probe() {
     if (_probed) return _lib != null;
     _probed = true;
-    if (!(Platform.isAndroid || Platform.isLinux)) return false;
     try {
-      _lib = DynamicLibrary.open('libfilemanager_core.so');
+      if (Platform.isIOS) {
+        // 静态库已链接进可执行文件
+        _lib = DynamicLibrary.process();
+      } else if (Platform.isAndroid || Platform.isLinux) {
+        _lib = DynamicLibrary.open('libfilemanager_core.so');
+      } else {
+        return false;
+      }
     } catch (_) {
       _lib = null;
     }

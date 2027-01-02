@@ -21,6 +21,23 @@ jobs:
           channel: stable
           cache: true
 
+      - name: 安装 Rust 工具链
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: 缓存 Rust 编译
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/filemanager_core
+
+      - name: 编译 Rust 核心库 (iOS arm64)
+        run: |
+          cargo build --release --target aarch64-apple-ios \
+            --manifest-path native/filemanager_core/Cargo.toml
+          cp native/filemanager_core/target/aarch64-apple-ios/release/libfilemanager_core.a \
+            ios/Runner/libfilemanager_core.a
+
       - run: flutter pub get
 
       - run: flutter build ios --release --no-codesign
