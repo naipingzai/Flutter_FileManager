@@ -36,7 +36,7 @@ jobs:
           cargo build --release --target aarch64-apple-ios \
             --manifest-path native/filemanager_core/Cargo.toml
           cp native/filemanager_core/target/aarch64-apple-ios/release/libfilemanager_core.a \
-            ios/Runner/libfilemanager_core.a
+            ios/libfilemanager_core.a
 
       - run: flutter pub get
 

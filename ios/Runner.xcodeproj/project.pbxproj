@@ -388,12 +388,12 @@
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(PROJECT_DIR)"
+					"$(PROJECT_DIR)/.."
 				);
 				OTHER_LDFLAGS = (
-					"-lfilemanager_core",
+					"$(inherited)",
 					"-force_load",
-					"$(PROJECT_DIR)/libfilemanager_core.a"
+					"$(PROJECT_DIR)/../libfilemanager_core.a"
 				);
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
@@ -578,12 +578,12 @@
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(PROJECT_DIR)"
+					"$(PROJECT_DIR)/.."
 				);
 				OTHER_LDFLAGS = (
-					"-lfilemanager_core",
+					"$(inherited)",
 					"-force_load",
-					"$(PROJECT_DIR)/libfilemanager_core.a"
+					"$(PROJECT_DIR)/../libfilemanager_core.a"
 				);
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -609,12 +609,12 @@
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
-					"$(PROJECT_DIR)"
+					"$(PROJECT_DIR)/.."
 				);
 				OTHER_LDFLAGS = (
-					"-lfilemanager_core",
+					"$(inherited)",
 					"-force_load",
-					"$(PROJECT_DIR)/libfilemanager_core.a"
+					"$(PROJECT_DIR)/../libfilemanager_core.a"
 				);
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
