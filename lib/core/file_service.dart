@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
+import 'dart:isolate'; // 仅用于分卷/冷门压缩格式（bz2/xz/zst）解包回退
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
@@ -66,35 +66,17 @@ class FileService {
   /// 目标目录内不重名的路径：同名时追加 (1) (2) 序号
   static String uniqueChildPath(String dir, String name) {
     final r = NativeCore.ops(op: 'unique', a: dir, b: name);
-    if (r != null && r.ok) return r.path;
-    final ext = p.extension(name);
-    final base = p.basenameWithoutExtension(name);
-    var candidate = p.join(dir, name);
-    var i = 1;
-    while (FileSystemEntity.typeSync(candidate) != FileSystemEntityType.notFound) {
-      candidate = p.join(dir, '$base ($i)$ext');
-      i++;
+    if (r == null || !r.ok) {
+      throw FileListException(r?.error ?? '核心库不可用');
     }
-    return candidate;
-  }
-
-  /// 重命名 / 移动（目录与文件通用），返回新路径
-  static Future<String> _rename(String path, String dest) async {
-    final type = FileSystemEntity.typeSync(path);
-    final entity = type == FileSystemEntityType.directory
-        ? Directory(path)
-        : File(path);
-    final renamed = await entity.rename(dest);
-    return renamed.path;
+    return r.path;
   }
 
   static Future<String> createFolder(String parent, String name) async {
     final r = NativeCore.ops(op: 'create_dir', a: parent, b: name);
-    final dirPath = (r != null && r.ok)
-        ? r.path
-        : Directory(uniqueChildPath(parent, name)).path;
-    if (r != null && !r.ok) throw FileListException(r.error ?? '创建失败');
-    if (r == null) await Directory(dirPath).create(recursive: true);
+    if (r == null) throw FileListException('核心库不可用');
+    if (!r.ok) throw FileListException(r.error ?? '创建失败');
+    final dirPath = r.path;
     invalidateDir(parent);
     OperationHistory.instance.record(UndoAction(
       kind: 'create',
@@ -107,11 +89,9 @@ class FileService {
 
   static Future<String> createFile(String parent, String name) async {
     final r = NativeCore.ops(op: 'create_file', a: parent, b: name);
-    final filePath = (r != null && r.ok)
-        ? r.path
-        : File(uniqueChildPath(parent, name)).path;
-    if (r != null && !r.ok) throw FileListException(r.error ?? '创建失败');
-    if (r == null) await File(filePath).create();
+    if (r == null) throw FileListException('核心库不可用');
+    if (!r.ok) throw FileListException(r.error ?? '创建失败');
+    final filePath = r.path;
     invalidateDir(parent);
     OperationHistory.instance.record(UndoAction(
       kind: 'create',
@@ -130,16 +110,9 @@ class FileService {
     final dest = p.join(parent, newName);
     if (dest == path) return path;
     final r = NativeCore.ops(op: 'rename', a: path, b: newName);
-    if (r != null && !r.ok) throw FileListException(r.error ?? '重命名失败');
-    final String renamed;
-    if (r != null) {
-      renamed = r.path;
-    } else {
-      if (FileSystemEntity.typeSync(dest) != FileSystemEntityType.notFound) {
-        throw FileListException('同名条目已存在');
-      }
-      renamed = await _rename(path, dest);
-    }
+    if (r == null) throw FileListException('核心库不可用');
+    if (!r.ok) throw FileListException(r.error ?? '重命名失败');
+    final renamed = r.path;
     _invalidateParent(path);
     _invalidateParent(renamed);
     OperationHistory.instance.record(UndoAction(
@@ -154,17 +127,9 @@ class FileService {
 
   /// 删除文件 / 目录（目录递归），成功返回 true；目标不存在返回 false
   static Future<bool> delete(String path) async {
-    final type = FileSystemEntity.typeSync(path);
-    if (type == FileSystemEntityType.notFound) return false;
     final r = NativeCore.ops(op: 'delete', a: path);
-    if (r != null && !r.ok) throw FileListException(r.error ?? '删除失败');
-    if (r == null) {
-      if (type == FileSystemEntityType.directory) {
-        await Directory(path).delete(recursive: true);
-      } else {
-        await File(path).delete();
-      }
-    }
+    if (r == null) throw FileListException('核心库不可用');
+    if (!r.ok) return false;
     removeFromClipboard(path);
     clipboardPaths.removeWhere((cp) => cp.startsWith('$path/'));
     _invalidateParent(path);
@@ -181,37 +146,9 @@ class FileService {
   /// 移入回收站，返回回收站内路径
   static Future<String> moveToTrash(String path, String trashRoot) async {
     final r = NativeCore.ops(op: 'trash', a: path, b: trashRoot);
-    final String dest;
-    if (r != null && !r.ok) throw FileListException(r.error ?? '删除失败');
-    if (r != null) {
-      dest = r.path;
-    } else {
-      final type = FileSystemEntity.typeSync(path);
-      if (type == FileSystemEntityType.notFound) {
-        throw FileListException('目标不存在');
-      }
-      await Directory(trashRoot).create(recursive: true);
-      final target = uniqueChildPath(trashRoot, p.basename(path));
-      try {
-        await _rename(path, target);
-      } on FileSystemException {
-        // 跨挂载点（如 Android 外部存储 → 应用私有目录）rename 会失败，
-        // 回退为复制 + 删除原文件
-        if (type == FileSystemEntityType.directory) {
-          await _copyTree(Directory(path), Directory(target));
-          await Directory(path).delete(recursive: true);
-        } else {
-          await File(path).copy(target);
-          await File(path).delete();
-        }
-      }
-      await File(_metaFileOf(target)).writeAsString(jsonEncode({
-        'origin': path,
-        'deleted_at': DateTime.now().toIso8601String(),
-        'is_directory': type == FileSystemEntityType.directory,
-      }));
-      dest = target;
-    }
+    if (r == null) throw FileListException('核心库不可用');
+    if (!r.ok) throw FileListException(r.error ?? '删除失败');
+    final dest = r.path;
     removeFromClipboard(path);
     clipboardPaths.removeWhere((cp) => cp.startsWith('$path/'));
     _invalidateParent(path);
@@ -275,36 +212,9 @@ class FileService {
   /// 从回收站恢复到原位置（原目录不存在则重建，重名自动序号）
   static Future<String> restoreFromTrash(String trashPath) async {
     final r = NativeCore.ops(op: 'restore', a: trashPath);
-    final String dest;
-    if (r != null && !r.ok) throw FileListException(r.error ?? '恢复失败');
-    if (r != null) {
-      dest = r.path;
-    } else {
-      final meta = await trashMetaAsync(trashPath);
-      final name = p.basename(trashPath);
-      if (meta == null) throw FileListException('回收站元信息缺失');
-      final originParent = p.dirname(meta.origin);
-      await Directory(originParent).create(recursive: true);
-      final target = uniqueChildPath(originParent, name);
-      try {
-        await _rename(trashPath, target);
-      } on FileSystemException {
-        final isDir = FileSystemEntity.typeSync(trashPath) ==
-            FileSystemEntityType.directory;
-        if (isDir) {
-          await _copyTree(Directory(trashPath), Directory(target));
-          await Directory(trashPath).delete(recursive: true);
-        } else {
-          await File(trashPath).copy(target);
-          await File(trashPath).delete();
-        }
-      }
-      final metaFile = File(_metaFileOf(trashPath));
-      try {
-        if (await metaFile.exists()) await metaFile.delete();
-      } catch (_) {}
-      dest = target;
-    }
+    if (r == null) throw FileListException('核心库不可用');
+    if (!r.ok) throw FileListException(r.error ?? '恢复失败');
+    final dest = r.path;
     _invalidateParent(trashPath);
     _invalidateParent(dest);
     return dest;
@@ -347,37 +257,11 @@ class FileService {
         final r = cut
             ? NativeCore.ops(op: 'transfer', a: src, b: destDir, c: mode)
             : NativeCore.ops(op: 'copy', a: src, b: destDir, c: mode);
-        final String dest;
-        if (r != null && !r.ok) continue;
-        if (r != null) {
-          dest = r.path;
-          if (dest.isEmpty) continue; // 跳过自身目录内
-          if (cut) _invalidateParent(src);
-        } else {
-          if (destDir == src || destDir.startsWith('$src/')) {
-            continue; // 跳过自身目录内，不中断其余条目
-          }
-          final existing = p.join(destDir, p.basename(src));
-          final hasConflict =
-              FileSystemEntity.typeSync(existing) != FileSystemEntityType.notFound;
-          if (hasConflict && conflict == ConflictAction.skip) continue;
-          if (hasConflict && conflict == ConflictAction.overwrite) {
-            dest = existing;
-            await delete(dest);
-          } else {
-            dest = uniqueChildPath(destDir, p.basename(src));
-          }
-          final isDir =
-              FileSystemEntity.typeSync(src) == FileSystemEntityType.directory;
-          if (isDir) {
-            await _copyTree(Directory(src), Directory(dest));
-            if (cut) await Directory(src).delete(recursive: true);
-          } else {
-            await File(src).copy(dest);
-            if (cut) await File(src).delete();
-          }
-          if (cut) _invalidateParent(src);
-        }
+        if (r == null) throw FileListException('核心库不可用');
+        if (!r.ok) continue;
+        final dest = r.path;
+        if (dest.isEmpty) continue; // 跳过自身目录内
+        if (cut) _invalidateParent(src);
         OperationHistory.instance.record(UndoAction(
           kind: cut ? 'move' : 'delete',
           title: '${cut ? '移动' : '复制'} ${p.basename(src)}',
@@ -394,26 +278,6 @@ class FileService {
     if (cut) clearClipboard();
     if (onProgress != null && total <= 1) onProgress(1, 1);
     return count;
-  }
-
-  static Future<void> _copyTree(
-    Directory src,
-    Directory dest, {
-    void Function()? onFile,
-  }) async {
-    await dest.create(recursive: true);
-    await for (final entity in src.list(followLinks: false)) {
-      final name = p.basename(entity.path);
-      final type = FileSystemEntity.typeSync(entity.path);
-      if (type == FileSystemEntityType.directory) {
-        await _copyTree(entity as Directory,
-            Directory(p.join(dest.path, name)),
-            onFile: onFile);
-      } else if (type == FileSystemEntityType.file) {
-        await (entity as File).copy(p.join(dest.path, name));
-        onFile?.call();
-      }
-    }
   }
 
   /// 是否为可解压格式（zip / rar / 7z / tar 及各压缩变体）
@@ -625,33 +489,28 @@ class FileService {
     final key = p.normalize(dirPath);
     var cached = forceRefresh ? null : _dirCache[key];
     if (cached == null) {
-      List<FileEntry> scanned;
       final nativeJson = NativeCore.listDir(key, showHidden: true);
-      if (nativeJson != null) {
-        try {
-          final raw = jsonDecode(nativeJson) as List;
-          scanned = raw
-              .map((e) => FileEntry(
-                    name: e['name'] as String,
-                    path: e['path'] as String,
-                    isDirectory: e['is_dir'] as bool,
-                    size: (e['size'] as num).toInt(),
-                    modified: DateTime.fromMillisecondsSinceEpoch(
-                      (e['mtime_ms'] as num).toInt(),
-                    ),
-                    isHidden: e['is_hidden'] as bool,
-                    extension: e['ext'] as String,
-                  ))
-              .toList();
-        } catch (_) {
-          scanned = await Isolate.run(() => scanDirSync(key));
-        }
-      } else {
-        try {
-          scanned = await Isolate.run(() => scanDirSync(key));
-        } on FileSystemException catch (e) {
-          throw FileListException(e.message);
-        }
+      if (nativeJson == null) {
+        throw FileListException('目录不存在或核心库不可用');
+      }
+      final List<FileEntry> scanned;
+      try {
+        final raw = jsonDecode(nativeJson) as List;
+        scanned = raw
+            .map((e) => FileEntry(
+                  name: e['name'] as String,
+                  path: e['path'] as String,
+                  isDirectory: e['is_dir'] as bool,
+                  size: (e['size'] as num).toInt(),
+                  modified: DateTime.fromMillisecondsSinceEpoch(
+                    (e['mtime_ms'] as num).toInt(),
+                  ),
+                  isHidden: e['is_hidden'] as bool,
+                  extension: e['ext'] as String,
+                ))
+            .toList();
+      } catch (e) {
+        throw FileListException('目录解析失败：$e');
       }
       _dirCache[key] = scanned;
       if (_dirCache.length > _maxCachedDirs) {
@@ -831,15 +690,9 @@ class FileService {
       final fmt = ext == 'zip'
           ? 'zip'
           : (ext == 'tar.gz' || ext == 'tgz' ? 'tgz' : 'tar');
-      final pathsCsv = paths.join(';');
-      final r = NativeCore.archiveCreate(pathsCsv, dest, fmt);
-      if (r != null && !r.ok) {
-        throw FileListException(r.error ?? '创建压缩包失败');
-      }
-      if (r == null) {
-        final pathsCopy = List<String>.of(paths);
-        await Isolate.run(() => _writeArchiveFile(pathsCopy, dest, ext));
-      }
+      final r = NativeCore.archiveCreate(paths.join(';'), dest, fmt);
+      if (r == null) throw FileListException('核心库不可用');
+      if (!r.ok) throw FileListException(r.error ?? '创建压缩包失败');
     } else {
       throw FileListException('不支持的压缩包格式：$format');
     }
@@ -952,8 +805,15 @@ class FileService {
             FileSystemEntityType.notFound) {
           throw FileListException('原位置已存在同名文件');
         }
-        await Directory(p.dirname(action.from)).create(recursive: true);
-        await _rename(action.to, action.from);
+        final parent = p.dirname(action.from);
+        final name = p.basename(action.from);
+        if (parent.isNotEmpty) {
+          NativeCore.ops(op: 'create_dir', a: p.dirname(parent), b: p.basename(parent));
+        }
+        final r = NativeCore.ops(op: 'rename', a: action.to, b: name);
+        if (r == null || !r.ok) {
+          throw FileListException(r?.error ?? '撤销失败');
+        }
         invalidateDir(p.dirname(action.to));
         invalidateDir(p.dirname(action.from));
         return '已撤销：${action.title}';
@@ -1132,36 +992,4 @@ List<({String name, int size, bool isDirectory})> _listArchiveBytes(
             isDirectory: !f.isFile,
           ))
       .toList();
-}
-
-/// 在 isolate 内同步扫描目录内容（供 listDirectory 调用，避免 UI 线程反复调度 stat）
-List<FileEntry> scanDirSync(String dirPath) {
-  final dir = Directory(dirPath);
-  if (!dir.existsSync()) {
-    throw FileSystemException('目录不存在', dirPath);
-  }
-  final scanned = <FileEntry>[];
-  for (final entity in dir.listSync(followLinks: false)) {
-    final name = p.basename(entity.path);
-    final hidden = name.startsWith('.');
-    FileStat stat;
-    try {
-      stat = entity.statSync();
-    } catch (_) {
-      continue;
-    }
-    final isDir =
-        stat.type == FileSystemEntityType.directory || entity is Directory;
-    scanned.add(FileEntry(
-      name: name,
-      path: entity.path,
-      isDirectory: isDir,
-      size: isDir ? 0 : stat.size,
-      modified: stat.modified,
-      isHidden: hidden,
-      extension:
-          isDir ? '' : p.extension(name).replaceFirst('.', '').toLowerCase(),
-    ));
-  }
-  return scanned;
 }
