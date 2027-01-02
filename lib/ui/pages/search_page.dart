@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
 
 import '../../core/app_state.dart';
 import '../../core/file_service.dart';
@@ -436,67 +434,29 @@ List<Map<String, dynamic>> _searchSync(
     return kind == type;
   }
 
-  // 功能核心层（Rust）：递归遍历，过滤在本层完成
   final nativeJson = NativeCore.search(root, showHidden: showHidden);
-  if (nativeJson != null) {
-    try {
-      final raw = jsonDecode(nativeJson) as List;
-      for (final e in raw) {
-        if (results.length >= maxResults) break;
-        final name = e['name'] as String;
-        final ext = e['ext'] as String;
-        final isDir = e['is_dir'] as bool;
-        final entry = FileEntry(
-          name: name,
-          path: e['path'] as String,
-          isDirectory: isDir,
-          size: (e['size'] as num?)?.toInt() ?? 0,
-          modified: DateTime.fromMillisecondsSinceEpoch(
-            (e['mtime_ms'] as num?)?.toInt() ?? 0,
-          ),
-          isHidden: e['is_hidden'] as bool? ?? false,
-          extension: ext,
-        );
-        if (!recursive && (e['depth'] as num? ?? 0).toInt() > 0) continue;
-        if (matches(entry)) results.add(entry.toMap());
-      }
-      return results;
-    } catch (_) {
-      results.clear();
+  if (nativeJson == null) return const [];
+  try {
+    final raw = jsonDecode(nativeJson) as List;
+    for (final e in raw) {
+      if (results.length >= maxResults) break;
+      final name = e['name'] as String;
+      final ext = e['ext'] as String;
+      final isDir = e['is_dir'] as bool;
+      final entry = FileEntry(
+        name: name,
+        path: e['path'] as String,
+        isDirectory: isDir,
+        size: (e['size'] as num?)?.toInt() ?? 0,
+        modified: DateTime.fromMillisecondsSinceEpoch(
+          (e['mtime_ms'] as num?)?.toInt() ?? 0,
+        ),
+        isHidden: e['is_hidden'] as bool? ?? false,
+        extension: ext,
+      );
+      if (!recursive && (e['depth'] as num? ?? 0).toInt() > 0) continue;
+      if (matches(entry)) results.add(entry.toMap());
     }
-  }
-
-  void walk(Directory dir, int depth) {
-    if (results.length >= maxResults) return;
-    List<FileSystemEntity> entities;
-    try {
-      entities = dir.listSync(followLinks: false);
-    } catch (_) {
-      return;
-    }
-    for (final entity in entities) {
-      if (results.length >= maxResults) return;
-      final name = p.basename(entity.path);
-      final hidden = name.startsWith('.');
-      if (hidden && !showHidden) continue;
-      try {
-        final stat = entity.statSync();
-        final isDir = entity is Directory;
-        final entry = FileEntry(
-          name: name,
-          path: entity.path,
-          isDirectory: isDir,
-          size: isDir ? 0 : stat.size,
-          modified: stat.modified,
-          isHidden: hidden,
-          extension: isDir ? '' : FileTypes.extensionOf(name),
-        );
-        if (matches(entry)) results.add(entry.toMap());
-        if (isDir && recursive && depth < 12) walk(entity, depth + 1);
-      } catch (_) {}
-    }
-  }
-
-  walk(Directory(root), 0);
+  } catch (_) {}
   return results;
 }
