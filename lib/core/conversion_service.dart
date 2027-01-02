@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -12,6 +13,7 @@ import 'file_types.dart';
 import 'image_service.dart';
 import 'operation_history.dart';
 import 'models.dart';
+import 'native/native_core.dart';
 
 class ConversionException implements Exception {
   ConversionException(this.message);
@@ -207,6 +209,25 @@ class ConversionService {
         }
         throw ConversionException(
           msg.isEmpty ? '内置 ffmpeg 转换失败' : '转换失败：$msg',
+        );
+      }
+      return;
+    }
+    // 功能核心层（Rust）运行系统 ffmpeg
+    final native = NativeCore.ffmpeg(args);
+    if (native != null) {
+      final m = jsonDecode(native) as Map;
+      final code = (m['exit_code'] as num?)?.toInt() ?? -1;
+      final msg = (m['stderr'] as String? ?? '').trim();
+      if (code != 0 || !File(dest).existsSync()) {
+        final partial = File(dest);
+        if (partial.existsSync()) {
+          try {
+            partial.deleteSync();
+          } catch (_) {}
+        }
+        throw ConversionException(
+          msg.isEmpty ? 'ffmpeg 转换失败' : 'ffmpeg 转换失败：$msg',
         );
       }
       return;

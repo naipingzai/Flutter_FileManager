@@ -144,4 +144,45 @@ class NativeCore {
       return null;
     }
   }
+
+  /// 创建压缩包；失败返回 null
+  static ({bool ok, int count, String? error})? archiveCreate(
+    String pathsCsv,
+    String dest,
+    String format,
+  ) {
+    final json = _callString('fm_archive_create', [pathsCsv, dest, format]);
+    return _parseOkCount(json);
+  }
+
+  /// 解压；失败返回 null
+  static ({bool ok, int count, String? error})? archiveExtract(
+    String path,
+    String dest,
+  ) {
+    final json = _callString('fm_archive_extract', [path, dest]);
+    return _parseOkCount(json);
+  }
+
+  static ({bool ok, int count, String? error})? _parseOkCount(String? json) {
+    if (json == null) return null;
+    try {
+      final m = jsonDecode(json) as Map;
+      return (
+        ok: m['ok'] as bool? ?? false,
+        count: (m['count'] as num?)?.toInt() ?? 0,
+        error: m['error'] as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 列出压缩包内容 JSON；失败返回 null
+  static String? archiveList(String path, String formatName) =>
+      _callString('fm_archive_list', [path, formatName]);
+
+  /// 运行系统 ffmpeg（桌面端）；返回 JSON {exit_code,stderr}，失败返回 null
+  static String? ffmpeg(List<String> args) =>
+      _callString('fm_ffmpeg', [args.join('\u{1F}')]);
 }

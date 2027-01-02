@@ -6,6 +6,7 @@
 
 use std::ffi::{c_char, CString};
 
+mod archive;
 mod fs;
 mod ops;
 
@@ -24,7 +25,7 @@ macro_rules! c_string_fn {
             let result: Option<*mut c_char> = std::panic::catch_unwind(|| {
                 $( let $arg = std::ffi::CStr::from_ptr($arg)
                     .to_string_lossy().to_string(); )*
-                Some(to_c_string($body))
+                $body.and_then(|s| Some(to_c_string(s)))
             })
             .unwrap_or(None);
             result.unwrap_or(std::ptr::null_mut())
@@ -78,6 +79,51 @@ c_string_fn!(fm_cleanup_scan, |root: *const c_char, app_root: *const c_char, tra
 /// 返回 JSON：{ok:bool, path?:String, error?:String}；null = 本库不可用
 c_string_fn!(fm_ops, |op: *const c_char, a: *const c_char, b: *const c_char, c: *const c_char| -> Option<String> {
     ops::ops_call(&op, &a, &b, &c)
+});
+
+/// 压缩：paths_csv 分号分隔；format: zip/tar/tgz；返回 JSON {ok,count|error}
+c_string_fn!(fm_archive_create, |paths: *const c_char, dest: *const c_char, format: *const c_char| -> Option<String> {
+    let result: Result<u64, String> = std::panic::catch_unwind(|| {
+        archive::create_archive(&paths, &dest, &format)
+    })
+    .unwrap_or(Err("panic".into()));
+    Some(match result {
+        Ok(count) => serde_json::json!({ "ok": true, "count": count }).to_string(),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+    })
+});
+
+/// 列出压缩包内容；返回 JSON 数组 [{name,size,is_dir}]
+c_string_fn!(fm_archive_list, |path: *const c_char, format_name: *const c_char| -> Option<String> {
+    let result: Result<Vec<archive::ArchiveEntry>, String> = std::panic::catch_unwind(|| {
+        archive::list_archive(&path, &format_name)
+    })
+    .unwrap_or(Err("panic".into()));
+    match result {
+        Ok(entries) => serde_json::to_string(&entries).ok(),
+        Err(_) => None,
+    }
+});
+
+/// 解压到目录；返回 JSON {ok,count|error}
+c_string_fn!(fm_archive_extract, |path: *const c_char, dest: *const c_char| -> Option<String> {
+    let result: Result<u64, String> = std::panic::catch_unwind(|| {
+        archive::extract(&path, &dest)
+    })
+    .unwrap_or(Err("panic".into()));
+    Some(match result {
+        Ok(count) => serde_json::json!({ "ok": true, "count": count }).to_string(),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+    })
+});
+
+/// 运行系统 ffmpeg（桌面端）；参数用 \u{1F} 分隔；返回 JSON {exit_code,stderr}
+c_string_fn!(fm_ffmpeg, |args: *const c_char| -> Option<String> {
+    let result: Result<String, String> = std::panic::catch_unwind(|| {
+        archive::run_ffmpeg(&args)
+    })
+    .unwrap_or(Err("panic".into()));
+    result.ok()
 });
 
 /// 首页最近文件扫描：roots（分号分隔）+ 一层子目录，按 mtime 倒序取 max 个

@@ -453,6 +453,24 @@ class FileService {
       return await _countExtractedFiles(outDir);
     }
 
+    // 功能核心层（Rust）：单文件 zip / tar / tar.gz 无需读入内存
+    if (group.parts.length == 1) {
+      final lowerName = name.toLowerCase();
+      if (lowerName.endsWith('.zip') ||
+          lowerName.endsWith('.tar') ||
+          lowerName.endsWith('.tar.gz') ||
+          lowerName.endsWith('.tgz')) {
+        final r = NativeCore.archiveExtract(group.firstPath, outDir);
+        if (r != null && !r.ok) {
+          throw FileListException(r.error ?? '解压失败');
+        }
+        if (r != null) {
+          invalidateDir(destDir);
+          return r.count;
+        }
+      }
+    }
+
     try {
       final parts = List<String>.of(group.parts);
       final count = await Isolate.run(() {
@@ -803,9 +821,19 @@ class FileService {
       } on ProcessException {
         throw FileListException('未找到 7z 工具，无法创建 7z 压缩包');
       }
-    } else if (ext == 'zip' || ext == 'tar') {
-      final pathsCopy = List<String>.of(paths);
-      await Isolate.run(() => _writeArchiveFile(pathsCopy, dest, ext));
+    } else if (ext == 'zip' || ext == 'tar' || ext == 'tgz' || ext == 'tar.gz') {
+      final fmt = ext == 'zip'
+          ? 'zip'
+          : (ext == 'tar.gz' || ext == 'tgz' ? 'tgz' : 'tar');
+      final pathsCsv = paths.join(';');
+      final r = NativeCore.archiveCreate(pathsCsv, dest, fmt);
+      if (r != null && !r.ok) {
+        throw FileListException(r.error ?? '创建压缩包失败');
+      }
+      if (r == null) {
+        final pathsCopy = List<String>.of(paths);
+        await Isolate.run(() => _writeArchiveFile(pathsCopy, dest, ext));
+      }
     } else {
       throw FileListException('不支持的压缩包格式：$format');
     }
@@ -824,6 +852,24 @@ class FileService {
       listArchive(String path) async {
     final group = await _resolveArchiveGroup(path);
     final name = group.formatName;
+    final lowerName = name.toLowerCase();
+    // 功能核心层（Rust）：zip / tar 家族原生列表
+    final nativeJson = (lowerName.endsWith('.zip') ||
+            lowerName.endsWith('.tar') ||
+            lowerName.endsWith('.tar.gz') ||
+            lowerName.endsWith('.tgz'))
+        ? NativeCore.archiveList(group.firstPath, name)
+        : null;
+    if (nativeJson != null) {
+      final raw = jsonDecode(nativeJson) as List;
+      return raw
+          .map((e) => (
+                name: e['name'] as String,
+                size: (e['size'] as num?)?.toInt() ?? 0,
+                isDirectory: e['is_dir'] as bool? ?? false,
+              ))
+          .toList();
+    }
     if (name.endsWith('.rar') || name.endsWith('.7z')) {
       if (Platform.isAndroid || Platform.isIOS) {
         throw FileListException('当前平台不支持预览该压缩包，可直接解压');
