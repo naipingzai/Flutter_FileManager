@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import 'file_types.dart';
 import 'models.dart';
+import 'native/native_core.dart';
 import 'operation_history.dart';
 import 'name_sort.dart';
 
@@ -556,10 +557,32 @@ class FileService {
     var cached = forceRefresh ? null : _dirCache[key];
     if (cached == null) {
       List<FileEntry> scanned;
-      try {
-        scanned = await Isolate.run(() => scanDirSync(key));
-      } on FileSystemException catch (e) {
-        throw FileListException(e.message);
+      final nativeJson = NativeCore.listDir(key, showHidden: true);
+      if (nativeJson != null) {
+        try {
+          final raw = jsonDecode(nativeJson) as List;
+          scanned = raw
+              .map((e) => FileEntry(
+                    name: e['name'] as String,
+                    path: e['path'] as String,
+                    isDirectory: e['is_dir'] as bool,
+                    size: (e['size'] as num).toInt(),
+                    modified: DateTime.fromMillisecondsSinceEpoch(
+                      (e['mtime_ms'] as num).toInt(),
+                    ),
+                    isHidden: e['is_hidden'] as bool,
+                    extension: e['ext'] as String,
+                  ))
+              .toList();
+        } catch (_) {
+          scanned = await Isolate.run(() => scanDirSync(key));
+        }
+      } else {
+        try {
+          scanned = await Isolate.run(() => scanDirSync(key));
+        } on FileSystemException catch (e) {
+          throw FileListException(e.message);
+        }
       }
       _dirCache[key] = scanned;
       if (_dirCache.length > _maxCachedDirs) {

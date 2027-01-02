@@ -31,32 +31,75 @@ class NativeCore {
     final fn = _lib!
         .lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>(
             'fm_version');
-    final s = fn().toDartString();
-    return s;
+    return fn().toDartString();
   }
 
-  /// 计算文件哈希；失败返回 null（调用方回退 Dart 实现）
-  static String? hashFile(String path, String algorithm) {
+  static String? _callString(String symbol, List<String> args) {
     if (!available) return null;
-    final fn = _lib!.lookupFunction<
-        Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>),
-        Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>)>('fm_hash_file');
-    final pathPtr = path.toNativeUtf8();
-    final algoPtr = algorithm.toNativeUtf8();
+    final lib = _lib!;
+    final natives = <Pointer<Utf8>>[];
     Pointer<Utf8> result = nullptr;
     try {
-      result = fn(pathPtr, algoPtr);
+      for (final a in args) {
+        natives.add(a.toNativeUtf8());
+      }
+      switch (args.length) {
+        case 1:
+          final fn = lib.lookupFunction<
+              Pointer<Utf8> Function(Pointer<Utf8>),
+              Pointer<Utf8> Function(Pointer<Utf8>)>(symbol);
+          result = fn(natives[0]);
+        case 2:
+          final fn = lib.lookupFunction<
+              Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>),
+              Pointer<Utf8> Function(
+                  Pointer<Utf8>, Pointer<Utf8>)>(symbol);
+          result = fn(natives[0], natives[1]);
+        case 3:
+          final fn = lib.lookupFunction<
+              Pointer<Utf8> Function(
+                  Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>),
+              Pointer<Utf8> Function(
+                  Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>)>(symbol);
+          result = fn(natives[0], natives[1], natives[2]);
+        default:
+          return null;
+      }
       if (result == nullptr) return null;
       return result.toDartString();
     } catch (_) {
       return null;
     } finally {
-      calloc.free(pathPtr);
-      calloc.free(algoPtr);
-      final free = _lib!
-          .lookupFunction<Void Function(Pointer<Utf8>), void Function(
-              Pointer<Utf8>)>('fm_free_string');
-      if (result != nullptr) free(result);
+      for (final p in natives) {
+        calloc.free(p);
+      }
+      _freeString(result);
     }
   }
+
+  static void _freeString(Pointer<Utf8> ptr) {
+    if (ptr == nullptr) return;
+    try {
+      final free = _lib!.lookupFunction<
+          Void Function(Pointer<Utf8>),
+          void Function(Pointer<Utf8>)>('fm_free_string');
+      free(ptr);
+    } catch (_) {}
+  }
+
+  /// 哈希文件；失败返回 null（调用方回退 Dart 实现）
+  static String? hashFile(String path, String algorithm) =>
+      _callString('fm_hash_file', [path, algorithm]);
+
+  /// 枚举目录内容；失败返回 null
+  static String? listDir(String path, {bool showHidden = false}) =>
+      _callString('fm_list_dir', [path, showHidden ? '1' : '0']);
+
+  /// 递归统计；失败返回 null
+  static String? recursiveStats(String path) =>
+      _callString('fm_recursive_stats', [path]);
+
+  /// 目录树遍历；失败返回 null
+  static String? search(String root, {bool showHidden = false, int max = 2000}) =>
+      _callString('fm_search', [root, showHidden ? '1' : '0', '$max']);
 }

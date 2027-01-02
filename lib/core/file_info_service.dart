@@ -33,6 +33,18 @@ class FileInfoService {
 
   static Future<({int size, int files, int dirs})> recursiveStats(
       String path) async {
+    // 功能核心层（Rust）优先
+    final nativeJson = NativeCore.recursiveStats(path);
+    if (nativeJson != null) {
+      try {
+        final m = jsonDecode(nativeJson) as Map;
+        return (
+          size: (m['size'] as num?)?.toInt() ?? 0,
+          files: (m['files'] as num?)?.toInt() ?? 0,
+          dirs: (m['dirs'] as num?)?.toInt() ?? 0,
+        );
+      } catch (_) {}
+    }
     final map = await Isolate.run(() => _statsSync(path));
     return (
       size: map['size'] ?? 0,

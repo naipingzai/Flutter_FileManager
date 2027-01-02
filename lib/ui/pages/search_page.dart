@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -9,6 +10,7 @@ import '../../core/app_state.dart';
 import '../../core/file_service.dart';
 import '../../core/file_types.dart';
 import '../../core/models.dart';
+import '../../core/native/native_core.dart';
 import '../backdrop.dart';
 import '../file_tiles.dart';
 import '../widgets.dart';
@@ -432,6 +434,36 @@ List<Map<String, dynamic>> _searchSync(
     if (type == 'other') return kind == null && !e.isDirectory;
     if (type == 'document') return kind == 'document' || kind == 'pdf';
     return kind == type;
+  }
+
+  // 功能核心层（Rust）：递归遍历，过滤在本层完成
+  final nativeJson = NativeCore.search(root, showHidden: showHidden);
+  if (nativeJson != null) {
+    try {
+      final raw = jsonDecode(nativeJson) as List;
+      for (final e in raw) {
+        if (results.length >= maxResults) break;
+        final name = e['name'] as String;
+        final ext = e['ext'] as String;
+        final isDir = e['is_dir'] as bool;
+        final entry = FileEntry(
+          name: name,
+          path: e['path'] as String,
+          isDirectory: isDir,
+          size: (e['size'] as num?)?.toInt() ?? 0,
+          modified: DateTime.fromMillisecondsSinceEpoch(
+            (e['mtime_ms'] as num?)?.toInt() ?? 0,
+          ),
+          isHidden: e['is_hidden'] as bool? ?? false,
+          extension: ext,
+        );
+        if (!recursive && (e['depth'] as num? ?? 0).toInt() > 0) continue;
+        if (matches(entry)) results.add(entry.toMap());
+      }
+      return results;
+    } catch (_) {
+      results.clear();
+    }
   }
 
   void walk(Directory dir, int depth) {

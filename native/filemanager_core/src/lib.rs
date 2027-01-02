@@ -1,4 +1,4 @@
-//! FileManager 功能核心层：Dart 只做 UI，文件系统 / 哈希 / 扫描等
+//! FileManager 功能核心层：Dart 只做 UI，文件系统 / 哈希 / 扫描 / 搜索等
 //! 功能逻辑在此实现，通过 C ABI 暴露给 Dart FFI。
 //!
 //! 约定：所有返回字符串的函数返回 C 字符串指针，由调用方用
@@ -15,6 +15,22 @@ fn to_c_string(s: String) -> *mut c_char {
     }
 }
 
+/// 就地执行闭包：取 C 字符串参数、执行、序列化结果
+macro_rules! c_string_fn {
+    ($name:ident, |$($arg:ident: $ty:ty),*| -> Option<String> $body:block) => {
+        #[no_mangle]
+        pub unsafe extern "C" fn $name($($arg: $ty),*) -> *mut c_char {
+            let result: Option<*mut c_char> = std::panic::catch_unwind(|| {
+                $( let $arg = std::ffi::CStr::from_ptr($arg)
+                    .to_string_lossy().to_string(); )*
+                Some(to_c_string($body))
+            })
+            .unwrap_or(None);
+            result.unwrap_or(std::ptr::null_mut())
+        }
+    };
+}
+
 #[no_mangle]
 pub extern "C" fn fm_version() -> *mut c_char {
     to_c_string(env!("CARGO_PKG_VERSION").to_string())
@@ -28,19 +44,27 @@ pub unsafe extern "C" fn fm_free_string(ptr: *mut c_char) {
     }
 }
 
-/// 计算文件哈希：算法支持 sha256 / sha1 / md5，失败返回 null
-#[no_mangle]
-pub unsafe extern "C" fn fm_hash_file(
-    path: *const c_char,
-    algo: *const c_char,
-) -> *mut c_char {
-    let result: Option<*mut c_char> = std::panic::catch_unwind(|| {
-        let path = std::ffi::CStr::from_ptr(path).to_string_lossy().to_string();
-        let algo = std::ffi::CStr::from_ptr(algo)
-            .to_string_lossy()
-            .to_lowercase();
-        Some(to_c_string(fs::hash_file(&path, &algo)?))
-    })
-    .unwrap_or(None);
-    result.unwrap_or(std::ptr::null_mut())
-}
+c_string_fn!(fm_hash_file, |path: *const c_char, algo: *const c_char| -> Option<String> {
+    fs::hash_file(&path, &algo)
+});
+
+/// 枚举目录内容，JSON 数组：[{name,path,is_dir,size,mtime_ms,is_hidden,ext}]
+c_string_fn!(fm_list_dir, |path: *const c_char, show_hidden: *const c_char| -> Option<String> {
+    let show_hidden = show_hidden == "1" || show_hidden == "true";
+    let entries = fs::list_dir(&path, show_hidden)?;
+    serde_json::to_string(&entries).ok()
+});
+
+/// 递归统计，JSON：{size,files,dirs}
+c_string_fn!(fm_recursive_stats, |path: *const c_char| -> Option<String> {
+    let stats = fs::recursive_stats(&path)?;
+    serde_json::to_string(&stats).ok()
+});
+
+/// 目录树遍历（原始条目，过滤在 Dart 展示层），JSON 数组
+c_string_fn!(fm_search, |root: *const c_char, show_hidden: *const c_char, max: *const c_char| -> Option<String> {
+    let show_hidden = show_hidden == "1" || show_hidden == "true";
+    let max: usize = max.parse().unwrap_or(2000);
+    let hits = fs::search(&root, show_hidden, max)?;
+    serde_json::to_string(&hits).ok()
+});
