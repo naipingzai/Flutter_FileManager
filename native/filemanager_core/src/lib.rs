@@ -7,6 +7,7 @@
 use std::ffi::{c_char, CString};
 
 mod fs;
+mod ops;
 
 fn to_c_string(s: String) -> *mut c_char {
     match CString::new(s) {
@@ -71,6 +72,12 @@ c_string_fn!(fm_scan_trash, |trash_root: *const c_char| -> Option<String> {
 c_string_fn!(fm_cleanup_scan, |root: *const c_char, app_root: *const c_char, trash_root: *const c_char| -> Option<String> {
     let scan = fs::cleanup_scan(&root, &app_root, &trash_root)?;
     serde_json::to_string(&scan).ok()
+});
+
+/// 文件操作统一入口：op + 最多 3 个字符串参数
+/// 返回 JSON：{ok:bool, path?:String, error?:String}；null = 本库不可用
+c_string_fn!(fm_ops, |op: *const c_char, a: *const c_char, b: *const c_char, c: *const c_char| -> Option<String> {
+    ops::ops_call(&op, &a, &b, &c)
 });
 
 /// 首页最近文件扫描：roots（分号分隔）+ 一层子目录，按 mtime 倒序取 max 个

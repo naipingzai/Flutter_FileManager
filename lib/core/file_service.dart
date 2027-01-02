@@ -87,29 +87,37 @@ class FileService {
   }
 
   static Future<String> createFolder(String parent, String name) async {
-    final dir = Directory(uniqueChildPath(parent, name));
-    await dir.create(recursive: true);
+    final r = NativeCore.ops(op: 'create_dir', a: parent, b: name);
+    final dirPath = (r != null && r.ok)
+        ? r.path
+        : Directory(uniqueChildPath(parent, name)).path;
+    if (r != null && !r.ok) throw FileListException(r.error ?? '创建失败');
+    if (r == null) await Directory(dirPath).create(recursive: true);
     invalidateDir(parent);
     OperationHistory.instance.record(UndoAction(
       kind: 'create',
-      title: '新建文件夹 ${p.basename(dir.path)}',
-      to: dir.path,
+      title: '新建文件夹 ${p.basename(dirPath)}',
+      to: dirPath,
       time: DateTime.now(),
     ));
-    return dir.path;
+    return dirPath;
   }
 
   static Future<String> createFile(String parent, String name) async {
-    final file = File(uniqueChildPath(parent, name));
-    await file.create();
+    final r = NativeCore.ops(op: 'create_file', a: parent, b: name);
+    final filePath = (r != null && r.ok)
+        ? r.path
+        : File(uniqueChildPath(parent, name)).path;
+    if (r != null && !r.ok) throw FileListException(r.error ?? '创建失败');
+    if (r == null) await File(filePath).create();
     invalidateDir(parent);
     OperationHistory.instance.record(UndoAction(
       kind: 'create',
-      title: '新建文件 ${p.basename(file.path)}',
-      to: file.path,
+      title: '新建文件 ${p.basename(filePath)}',
+      to: filePath,
       time: DateTime.now(),
     ));
-    return file.path;
+    return filePath;
   }
 
   static Future<String> rename(String path, String newName) async {
@@ -119,12 +127,19 @@ class FileService {
     final parent = p.dirname(path);
     final dest = p.join(parent, newName);
     if (dest == path) return path;
-    if (FileSystemEntity.typeSync(dest) != FileSystemEntityType.notFound) {
-      throw FileListException('同名条目已存在');
+    final r = NativeCore.ops(op: 'rename', a: path, b: newName);
+    if (r != null && !r.ok) throw FileListException(r.error ?? '重命名失败');
+    final String renamed;
+    if (r != null) {
+      renamed = r.path;
+    } else {
+      if (FileSystemEntity.typeSync(dest) != FileSystemEntityType.notFound) {
+        throw FileListException('同名条目已存在');
+      }
+      renamed = await _rename(path, dest);
     }
-    final renamed = await _rename(path, dest);
     _invalidateParent(path);
-    _invalidateParent(dest);
+    _invalidateParent(renamed);
     OperationHistory.instance.record(UndoAction(
       kind: 'rename',
       title: '重命名 ${p.basename(path)} → ${p.basename(renamed)}',
@@ -159,30 +174,38 @@ class FileService {
 
   /// 移入回收站，返回回收站内路径
   static Future<String> moveToTrash(String path, String trashRoot) async {
-    final type = FileSystemEntity.typeSync(path);
-    if (type == FileSystemEntityType.notFound) {
-      throw FileListException('目标不存在');
-    }
-    await Directory(trashRoot).create(recursive: true);
-    final dest = uniqueChildPath(trashRoot, p.basename(path));
-    try {
-      await _rename(path, dest);
-    } on FileSystemException {
-      // 跨挂载点（如 Android 外部存储 → 应用私有目录）rename 会失败，
-      // 回退为复制 + 删除原文件
-      if (type == FileSystemEntityType.directory) {
-        await _copyTree(Directory(path), Directory(dest));
-        await Directory(path).delete(recursive: true);
-      } else {
-        await File(path).copy(dest);
-        await File(path).delete();
+    final r = NativeCore.ops(op: 'trash', a: path, b: trashRoot);
+    final String dest;
+    if (r != null && !r.ok) throw FileListException(r.error ?? '删除失败');
+    if (r != null) {
+      dest = r.path;
+    } else {
+      final type = FileSystemEntity.typeSync(path);
+      if (type == FileSystemEntityType.notFound) {
+        throw FileListException('目标不存在');
       }
+      await Directory(trashRoot).create(recursive: true);
+      final target = uniqueChildPath(trashRoot, p.basename(path));
+      try {
+        await _rename(path, target);
+      } on FileSystemException {
+        // 跨挂载点（如 Android 外部存储 → 应用私有目录）rename 会失败，
+        // 回退为复制 + 删除原文件
+        if (type == FileSystemEntityType.directory) {
+          await _copyTree(Directory(path), Directory(target));
+          await Directory(path).delete(recursive: true);
+        } else {
+          await File(path).copy(target);
+          await File(path).delete();
+        }
+      }
+      await File(_metaFileOf(target)).writeAsString(jsonEncode({
+        'origin': path,
+        'deleted_at': DateTime.now().toIso8601String(),
+        'is_directory': type == FileSystemEntityType.directory,
+      }));
+      dest = target;
     }
-    await File(_metaFileOf(dest)).writeAsString(jsonEncode({
-      'origin': path,
-      'deleted_at': DateTime.now().toIso8601String(),
-      'is_directory': type == FileSystemEntityType.directory,
-    }));
     removeFromClipboard(path);
     clipboardPaths.removeWhere((cp) => cp.startsWith('$path/'));
     _invalidateParent(path);
@@ -245,29 +268,37 @@ class FileService {
 
   /// 从回收站恢复到原位置（原目录不存在则重建，重名自动序号）
   static Future<String> restoreFromTrash(String trashPath) async {
-    final meta = await trashMetaAsync(trashPath);
-    final name = p.basename(trashPath);
-    if (meta == null) throw FileListException('回收站元信息缺失');
-    final originParent = p.dirname(meta.origin);
-    await Directory(originParent).create(recursive: true);
-    final dest = uniqueChildPath(originParent, name);
-    try {
-      await _rename(trashPath, dest);
-    } on FileSystemException {
-      final isDir =
-          FileSystemEntity.typeSync(trashPath) == FileSystemEntityType.directory;
-      if (isDir) {
-        await _copyTree(Directory(trashPath), Directory(dest));
-        await Directory(trashPath).delete(recursive: true);
-      } else {
-        await File(trashPath).copy(dest);
-        await File(trashPath).delete();
+    final r = NativeCore.ops(op: 'restore', a: trashPath);
+    final String dest;
+    if (r != null && !r.ok) throw FileListException(r.error ?? '恢复失败');
+    if (r != null) {
+      dest = r.path;
+    } else {
+      final meta = await trashMetaAsync(trashPath);
+      final name = p.basename(trashPath);
+      if (meta == null) throw FileListException('回收站元信息缺失');
+      final originParent = p.dirname(meta.origin);
+      await Directory(originParent).create(recursive: true);
+      final target = uniqueChildPath(originParent, name);
+      try {
+        await _rename(trashPath, target);
+      } on FileSystemException {
+        final isDir = FileSystemEntity.typeSync(trashPath) ==
+            FileSystemEntityType.directory;
+        if (isDir) {
+          await _copyTree(Directory(trashPath), Directory(target));
+          await Directory(trashPath).delete(recursive: true);
+        } else {
+          await File(trashPath).copy(target);
+          await File(trashPath).delete();
+        }
       }
+      final metaFile = File(_metaFileOf(trashPath));
+      try {
+        if (await metaFile.exists()) await metaFile.delete();
+      } catch (_) {}
+      dest = target;
     }
-    final metaFile = File(_metaFileOf(trashPath));
-    try {
-      if (await metaFile.exists()) await metaFile.delete();
-    } catch (_) {}
     _invalidateParent(trashPath);
     _invalidateParent(dest);
     return dest;
@@ -300,36 +331,50 @@ class FileService {
       onProgress(0, total > 1 ? total : 0);
     }
     var count = 0;
+    final cut = clipboardCut;
     for (var i = 0; i < sources.length; i++) {
       final src = sources[i];
       try {
-        if (destDir == src || destDir.startsWith('$src/')) {
-          continue; // 跳过自身目录内，不中断其余条目
-        }
-        final existing = p.join(destDir, p.basename(src));
-        final hasConflict =
-            FileSystemEntity.typeSync(existing) != FileSystemEntityType.notFound;
-        if (hasConflict && conflict == ConflictAction.skip) continue;
-        String dest;
-        if (hasConflict && conflict == ConflictAction.overwrite) {
-          dest = existing;
-          await delete(dest);
+        final mode = conflict == ConflictAction.skip
+            ? 'skip'
+            : (conflict == ConflictAction.overwrite ? 'overwrite' : 'rename');
+        final r = cut
+            ? NativeCore.ops(op: 'transfer', a: src, b: destDir, c: mode)
+            : NativeCore.ops(op: 'copy', a: src, b: destDir, c: mode);
+        final String dest;
+        if (r != null && !r.ok) continue;
+        if (r != null) {
+          dest = r.path;
+          if (dest.isEmpty) continue; // 跳过自身目录内
+          if (cut) _invalidateParent(src);
         } else {
-          dest = uniqueChildPath(destDir, p.basename(src));
+          if (destDir == src || destDir.startsWith('$src/')) {
+            continue; // 跳过自身目录内，不中断其余条目
+          }
+          final existing = p.join(destDir, p.basename(src));
+          final hasConflict =
+              FileSystemEntity.typeSync(existing) != FileSystemEntityType.notFound;
+          if (hasConflict && conflict == ConflictAction.skip) continue;
+          if (hasConflict && conflict == ConflictAction.overwrite) {
+            dest = existing;
+            await delete(dest);
+          } else {
+            dest = uniqueChildPath(destDir, p.basename(src));
+          }
+          final isDir =
+              FileSystemEntity.typeSync(src) == FileSystemEntityType.directory;
+          if (isDir) {
+            await _copyTree(Directory(src), Directory(dest));
+            if (cut) await Directory(src).delete(recursive: true);
+          } else {
+            await File(src).copy(dest);
+            if (cut) await File(src).delete();
+          }
+          if (cut) _invalidateParent(src);
         }
-        final isDir =
-            FileSystemEntity.typeSync(src) == FileSystemEntityType.directory;
-        if (isDir) {
-          await _copyTree(Directory(src), Directory(dest));
-          if (clipboardCut) await Directory(src).delete(recursive: true);
-        } else {
-          await File(src).copy(dest);
-          if (clipboardCut) await File(src).delete();
-        }
-        if (clipboardCut) _invalidateParent(src);
         OperationHistory.instance.record(UndoAction(
-          kind: clipboardCut ? 'move' : 'delete',
-          title: '${clipboardCut ? '移动' : '复制'} ${p.basename(src)}',
+          kind: cut ? 'move' : 'delete',
+          title: '${cut ? '移动' : '复制'} ${p.basename(src)}',
           from: src,
           to: dest,
           time: DateTime.now(),
@@ -340,7 +385,7 @@ class FileService {
       }
     }
     invalidateDir(destDir);
-    if (clipboardCut) clearClipboard();
+    if (cut) clearClipboard();
     if (onProgress != null && total <= 1) onProgress(1, 1);
     return count;
   }

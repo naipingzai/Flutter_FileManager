@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
@@ -62,6 +63,13 @@ class NativeCore {
               Pointer<Utf8> Function(
                   Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>)>(symbol);
           result = fn(natives[0], natives[1], natives[2]);
+        case 4:
+          final fn = lib.lookupFunction<
+              Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>,
+                  Pointer<Utf8>, Pointer<Utf8>),
+              Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>,
+                  Pointer<Utf8>, Pointer<Utf8>)>(symbol);
+          result = fn(natives[0], natives[1], natives[2], natives[3]);
         default:
           return null;
       }
@@ -114,4 +122,26 @@ class NativeCore {
   /// 清理工具扫描；失败返回 null
   static String? cleanupScan(String root, String appDataRoot, String trashRoot) =>
       _callString('fm_cleanup_scan', [root, appDataRoot, trashRoot]);
+
+  /// 文件操作（create_dir/create_file/rename/trash/restore/transfer/copy/unique）；
+  /// 返回 {ok,path,error}，库不可用返回 null（调用方回退 Dart 实现）
+  static ({bool ok, String path, String? error})? ops({
+    required String op,
+    String a = '',
+    String b = '',
+    String c = '',
+  }) {
+    final json = _callString('fm_ops', [op, a, b, c]);
+    if (json == null) return null;
+    try {
+      final m = jsonDecode(json) as Map;
+      return (
+        ok: m['ok'] as bool? ?? false,
+        path: m['path'] as String? ?? '',
+        error: m['error'] as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 }
