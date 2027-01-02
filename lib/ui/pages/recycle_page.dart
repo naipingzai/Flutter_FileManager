@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -442,47 +441,28 @@ class _RecyclePageState extends State<RecyclePage> {
   }
 }
 
-List<Map<String, dynamic>> _scanTrashSync(String trashRoot) {
-  final out = <Map<String, dynamic>>[];
-  final root = Directory(trashRoot);
-  if (!root.existsSync()) return out;
-  for (final entity in root.listSync(followLinks: false)) {
-    if (p.basename(entity.path).endsWith('.__meta')) continue;
-    final meta = FileService.trashMeta(entity.path);
-    if (meta == null) continue;
-    final entry = FileService.entryOf(entity.path);
-    if (entry == null) continue;
-    out.add({
-      'entry': entry.toMap(),
-      'origin': meta.origin,
-      'deletedAt': meta.deletedAt.millisecondsSinceEpoch,
-    });
-  }
-  return out;
-}
 
 Future<List<Map<String, dynamic>>> _scanTrashInIsolate(String trashRoot) async {
-  // 功能核心层（Rust）优先：条目格式与 FileEntry.toMap 对齐
   final nativeJson = NativeCore.scanTrash(trashRoot);
-  if (nativeJson != null) {
-    try {
-      final raw = jsonDecode(nativeJson) as List;
-      return raw
-          .map((e) => {
-                'entry': {
-                  'name': e['name'],
-                  'path': e['path'],
-                  'isDirectory': e['is_dir'],
-                  'size': e['size'],
-                  'modified': e['mtime_ms'],
-                  'isHidden': false,
-                  'extension': '',
-                },
-                'origin': e['origin'],
-                'deletedAt': e['deleted_at_ms'],
-              })
-          .toList();
-    } catch (_) {}
+  if (nativeJson == null) return const [];
+  try {
+    final raw = jsonDecode(nativeJson) as List;
+    return raw
+        .map((e) => {
+              'entry': {
+                'name': e['name'],
+                'path': e['path'],
+                'isDirectory': e['is_dir'],
+                'size': e['size'],
+                'modified': e['mtime_ms'],
+                'isHidden': false,
+                'extension': '',
+              },
+              'origin': e['origin'],
+              'deletedAt': e['deleted_at_ms'],
+            })
+        .toList();
+  } catch (_) {
+    return const [];
   }
-  return Isolate.run(() => _scanTrashSync(trashRoot));
 }

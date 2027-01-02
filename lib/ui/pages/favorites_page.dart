@@ -1,11 +1,11 @@
-import 'dart:isolate';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/app_state.dart';
-import '../../core/file_service.dart';
 import '../../core/models.dart';
+import '../../core/native/native_core.dart';
 import '../file_tiles.dart';
 import '../page_nav.dart';
 import '../popups/anchored_popup.dart';
@@ -235,19 +235,13 @@ class _FavoritesPageState extends State<FavoritesPage> {
   }
 }
 
-List<Map<String, dynamic>> _resolveFavoritesSync(List<String> paths) {
-  final out = <Map<String, dynamic>>[];
-  for (final path in paths) {
-    final entry = FileService.entryOf(path);
-    if (entry == null) {
-      out.add({'path': path, 'missing': true});
-    } else {
-      out.add({'path': path, 'missing': false, 'entry': entry.toMap()});
-    }
+Future<List<Map<String, dynamic>>> _resolveFavorites(List<String> paths) async {
+  final nativeJson = NativeCore.resolveFavorites(paths);
+  if (nativeJson == null) return const [];
+  try {
+    final raw = jsonDecode(nativeJson) as List;
+    return raw.cast<Map<String, dynamic>>();
+  } catch (_) {
+    return const [];
   }
-  return out;
-}
-
-Future<List<Map<String, dynamic>>> _resolveFavorites(List<String> paths) {
-  return Isolate.run(() => _resolveFavoritesSync(paths));
 }

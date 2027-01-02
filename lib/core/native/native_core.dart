@@ -137,6 +137,10 @@ class NativeCore {
   static String? cleanupScan(String root, String appDataRoot, String trashRoot) =>
       _callString('fm_cleanup_scan', [root, appDataRoot, trashRoot]);
 
+  /// 收藏条目解析；失败返回 null
+  static String? resolveFavorites(List<String> paths) =>
+      _callString('fm_resolve_favorites', [paths.join(';')]);
+
   /// 文件操作（create_dir/create_file/rename/trash/restore/transfer/copy/unique）；
   /// 返回 {ok,path,error}，库不可用返回 null（调用方回退 Dart 实现）
   static ({bool ok, String path, String? error})? ops({

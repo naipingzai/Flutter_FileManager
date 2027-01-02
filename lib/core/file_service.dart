@@ -921,38 +921,6 @@ int _extractBytesArchive(
 }
 
 
-void _writeArchiveFile(List<String> paths, String dest, String format) {
-  final bytes = _createArchiveBytes(paths, format);
-  File(dest).writeAsBytesSync(bytes, flush: true);
-}
-
-int _addPathToArchive(Archive archive, String path, String archiveName) {
-  var count = 0;
-  final type = FileSystemEntity.typeSync(path);
-  if (type == FileSystemEntityType.directory) {
-    for (final entity in Directory(path).listSync(followLinks: false)) {
-      final name = p.basename(entity.path);
-      count += _addPathToArchive(archive, entity.path, '$archiveName/$name');
-    }
-  } else if (type == FileSystemEntityType.file) {
-    final data = File(path).readAsBytesSync();
-    archive.add(ArchiveFile.bytes(archiveName, data));
-    count++;
-  }
-  return count;
-}
-
-Uint8List _createArchiveBytes(List<String> paths, String format) {
-  final archive = Archive();
-  for (final path in paths) {
-    _addPathToArchive(archive, path, p.basename(path));
-  }
-  if (format == 'tar') {
-    return Uint8List.fromList(TarEncoder().encode(archive));
-  }
-  return Uint8List.fromList(ZipEncoder().encode(archive));
-}
-
 List<({String name, int size, bool isDirectory})> _listArchiveBytes(
     Uint8List bytes, String formatName) {
   final lower = formatName.toLowerCase();

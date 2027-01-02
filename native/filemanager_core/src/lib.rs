@@ -76,6 +76,12 @@ c_string_fn!(fm_cleanup_scan, |root: *const c_char, app_root: *const c_char, tra
     serde_json::to_string(&scan).ok()
 });
 
+// 收藏条目解析，JSON 数组：[{path,missing,entry?}]
+c_string_fn!(fm_resolve_favorites, |paths: *const c_char| -> Option<String> {
+    let items = fs::resolve_favorites(&paths)?;
+    serde_json::to_string(&items).ok()
+});
+
 // 文件操作统一入口：op + 最多 3 个字符串参数
 // 返回 JSON：{ok:bool, path?:String, error?:String}；null = 本库不可用
 c_string_fn!(fm_ops, |op: *const c_char, a: *const c_char, b: *const c_char, c: *const c_char| -> Option<String> {

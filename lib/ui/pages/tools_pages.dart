@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -588,99 +587,25 @@ String _briefError(Object e) {
   return first.length > 120 ? '${first.substring(0, 120)}…' : first;
 }
 
-Map<String, dynamic> _cleanupScanSync(
-  String rootPath,
-  String appDataRoot,
-  String trashRoot,
-) {
-  final files = <String>[];
-  final dirs = <String>[];
-  void walk(Directory dir) {
-    try {
-      for (final entity in dir.listSync(followLinks: false)) {
-        final name = p.basename(entity.path);
-        if (name.startsWith('.')) continue;
-        if (entity is Directory) {
-          final before = dirs.length;
-          walk(entity);
-          if (before == dirs.length) {
-            try {
-              if (entity.listSync().isEmpty) dirs.add(entity.path);
-            } catch (_) {}
-          }
-        } else if (entity is File) {
-          try {
-            if (entity.lengthSync() == 0) files.add(entity.path);
-          } catch (_) {}
-        }
-      }
-    } catch (_) {
-      try {
-        if (dir.listSync().isEmpty) dirs.add(dir.path);
-      } catch (_) {}
-    }
-  }
-
-  if (Directory(rootPath).existsSync()) {
-    walk(Directory(rootPath));
-  }
-  final thumbs = Directory(p.join(appDataRoot, 'thumbs'));
-  final trash = Directory(trashRoot);
-  List<String> filesIn(Directory dir) {
-    final out = <String>[];
-    if (!dir.existsSync()) return out;
-    try {
-      for (final e in dir.listSync(recursive: true, followLinks: false)) {
-        if (e is File) out.add(e.path);
-      }
-    } catch (_) {}
-    return out;
-  }
-
-  int sizeOf(List<String> paths) {
-    var total = 0;
-    for (final path in paths) {
-      try {
-        total += File(path).lengthSync();
-      } catch (_) {}
-    }
-    return total;
-  }
-
-  final thumbsFiles = filesIn(thumbs);
-  final trashFiles = filesIn(trash)
-      .where((path) => !path.endsWith('.__meta'))
-      .toList();
-  return {
-    'emptyFiles': files,
-    'emptyDirs': dirs,
-    'thumbsFiles': thumbsFiles,
-    'trashItems': trashFiles,
-    'thumbsSize': sizeOf(thumbsFiles),
-    'trashSize': sizeOf(trashFiles),
-  };
-}
-
 Future<Map<String, dynamic>> _cleanupScanInIsolate(
   String rootPath,
   String appDataRoot,
   String trashRoot,
-) {
-  // 功能核心层（Rust）优先
+) async {
   final nativeJson =
       NativeCore.cleanupScan(rootPath, appDataRoot, trashRoot);
-  if (nativeJson != null) {
-    try {
-      final m = jsonDecode(nativeJson) as Map;
-      return Future.value({
-        'emptyFiles': (m['empty_files'] as List).cast<String>(),
-        'emptyDirs': (m['empty_dirs'] as List).cast<String>(),
-        'thumbsFiles': (m['thumb_files'] as List).cast<String>(),
-        'trashItems': (m['trash_items'] as List).cast<String>(),
-        'thumbsSize': m['thumbs_size'],
-        'trashSize': m['trash_size'],
-      });
-    } catch (_) {}
+  if (nativeJson == null) return const {};
+  try {
+    final m = jsonDecode(nativeJson) as Map;
+    return {
+      'emptyFiles': (m['empty_files'] as List).cast<String>(),
+      'emptyDirs': (m['empty_dirs'] as List).cast<String>(),
+      'thumbsFiles': (m['thumb_files'] as List).cast<String>(),
+      'trashItems': (m['trash_items'] as List).cast<String>(),
+      'thumbsSize': m['thumbs_size'],
+      'trashSize': m['trash_size'],
+    };
+  } catch (_) {
+    return const {};
   }
-  return Isolate.run(() => _cleanupScanSync(rootPath, appDataRoot, trashRoot));
 }

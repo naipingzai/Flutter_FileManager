@@ -367,6 +367,52 @@ pub(crate) fn image_size(bytes: &[u8], ext: &str) -> Option<(u32, u32)> {
     }
 }
 
+pub(crate) fn resolve_favorites(paths_csv: &str) -> Option<Vec<serde_json::Value>> {
+    let mut out = Vec::new();
+    for path in paths_csv.split(';').filter(|s| !s.is_empty()) {
+        let meta = std::fs::symlink_metadata(path);
+        let m = match meta {
+            Ok(m) => m,
+            Err(_) => {
+                out.push(serde_json::json!({ "path": path, "missing": true }));
+                continue;
+            }
+        };
+        let name = std::path::Path::new(path)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let is_dir = m.is_dir();
+        let ext = if is_dir {
+            String::new()
+        } else {
+            std::path::Path::new(&name)
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default()
+        };
+        out.push(serde_json::json!({
+            "path": path,
+            "missing": false,
+            "entry": {
+                "name": name,
+                "path": path,
+                "isDirectory": is_dir,
+                "size": if is_dir { 0 } else { m.len() },
+                "modified": m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0),
+                "isHidden": name.starts_with('.'),
+                "extension": ext,
+            }
+        }));
+    }
+    Some(out)
+}
+
 fn collect_files(dir: &str, recursive: bool, skip_meta: bool) -> Vec<String> {
     let mut out = Vec::new();
     let path = std::path::Path::new(dir);

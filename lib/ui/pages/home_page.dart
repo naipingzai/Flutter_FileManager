@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -880,80 +879,5 @@ Future<List<Map<String, dynamic>>> _scanRecentsInIsolate(
           .toList();
     } catch (_) {}
   }
-  return Isolate.run(() => _scanRecentsSync(roots, showHidden, maxItems));
-}
-
-/// 后台 isolate 扫描常用目录（顶层文件 + 一层子目录），按修改时间倒序取前 [maxItems] 项
-List<Map<String, dynamic>> _scanRecentsSync(
-  List<String> roots,
-  bool showHidden,
-  int maxItems,
-) {
-  final out = <Map<String, dynamic>>[];
-  for (final root in roots) {
-    final dir = Directory(root);
-    if (!dir.existsSync()) continue;
-    List<FileSystemEntity> entities;
-    try {
-      entities = dir.listSync(followLinks: false);
-    } catch (_) {
-      continue;
-    }
-    for (final entity in entities) {
-      final name = p.basename(entity.path);
-      final hidden = name.startsWith('.');
-      if (hidden && !showHidden) continue;
-      try {
-        final stat = entity.statSync();
-        if (stat.type == FileSystemEntityType.directory) {
-          List<FileSystemEntity> children;
-          try {
-            children = Directory(entity.path).listSync(followLinks: false);
-          } catch (_) {
-            continue;
-          }
-          for (final child in children) {
-            final childName = p.basename(child.path);
-            if (childName.startsWith('.') && !showHidden) continue;
-            try {
-              final cs = child.statSync();
-              if (cs.type == FileSystemEntityType.directory) continue;
-              out.add(
-                FileEntry(
-                  name: childName,
-                  path: child.path,
-                  isDirectory: false,
-                  size: cs.size,
-                  modified: cs.modified,
-                  isHidden: childName.startsWith('.'),
-                  extension: p
-                      .extension(childName)
-                      .replaceFirst('.', '')
-                      .toLowerCase(),
-                ).toMap(),
-              );
-            } catch (_) {}
-          }
-        } else {
-          out.add(
-            FileEntry(
-              name: name,
-              path: entity.path,
-              isDirectory: false,
-              size: stat.size,
-              modified: stat.modified,
-              isHidden: hidden,
-              extension: p.extension(name).replaceFirst('.', '').toLowerCase(),
-            ).toMap(),
-          );
-        }
-      } catch (_) {}
-    }
-  }
-  out.sort((a, b) {
-    final am = a['modified'] as int? ?? 0;
-    final bm = b['modified'] as int? ?? 0;
-    return bm.compareTo(am);
-  });
-  return out.take(maxItems).toList();
+  return const [];
 }
