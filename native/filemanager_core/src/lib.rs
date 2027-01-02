@@ -61,6 +61,14 @@ c_string_fn!(fm_recursive_stats, |path: *const c_char| -> Option<String> {
     serde_json::to_string(&stats).ok()
 });
 
+/// 首页最近文件扫描：roots（分号分隔）+ 一层子目录，按 mtime 倒序取 max 个
+c_string_fn!(fm_scan_recents, |roots: *const c_char, show_hidden: *const c_char, max: *const c_char| -> Option<String> {
+    let show_hidden = show_hidden == "1" || show_hidden == "true";
+    let max: usize = max.parse().unwrap_or(100);
+    let entries = fs::scan_recents(&roots, show_hidden, max)?;
+    serde_json::to_string(&entries).ok()
+});
+
 /// 目录树遍历（原始条目，过滤在 Dart 展示层），JSON 数组
 c_string_fn!(fm_search, |root: *const c_char, show_hidden: *const c_char, max: *const c_char| -> Option<String> {
     let show_hidden = show_hidden == "1" || show_hidden == "true";

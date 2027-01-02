@@ -74,6 +74,91 @@ pub(crate) fn list_dir(path: &str, show_hidden: bool) -> Option<Vec<DirEntryJson
     Some(out)
 }
 
+/// 首页最近文件扫描：roots（分号分隔）的顶层文件 + 一层子目录内文件，
+/// 按修改时间倒序取前 max 个
+pub(crate) fn scan_recents(
+    roots: &str,
+    show_hidden: bool,
+    max: usize,
+) -> Option<Vec<DirEntryJson>> {
+    let mut out = Vec::new();
+    for root in roots.split(';').filter(|s| !s.is_empty()) {
+        let entries = match std::fs::read_dir(root) {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let meta = match entry.metadata() {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            let name = entry.file_name().to_string_lossy().to_string();
+            let is_hidden = name.starts_with('.');
+            if meta.is_dir() {
+                // 一层子目录内的文件
+                let children = match std::fs::read_dir(entry.path()) {
+                    Ok(c) => c,
+                    Err(_) => continue,
+                };
+                for child in children.flatten() {
+                    let cmeta = match child.metadata() {
+                        Ok(m) => m,
+                        Err(_) => continue,
+                    };
+                    if cmeta.is_dir() {
+                        continue;
+                    }
+                    let cname = child.file_name().to_string_lossy().to_string();
+                    if cname.starts_with('.') && !show_hidden {
+                        continue;
+                    }
+                    push_entry(
+                        &mut out,
+                        cname,
+                        child.path().to_string_lossy().to_string(),
+                        &cmeta,
+                    );
+                }
+            } else {
+                if is_hidden && !show_hidden {
+                    continue;
+                }
+                push_entry(&mut out, name, entry.path().to_string_lossy().to_string(), &meta);
+            }
+        }
+    }
+    out.sort_by(|a, b| b.mtime_ms.cmp(&a.mtime_ms));
+    out.truncate(max);
+    Some(out)
+}
+
+fn push_entry(
+    out: &mut Vec<DirEntryJson>,
+    name: String,
+    path: String,
+    meta: &std::fs::Metadata,
+) {
+    let ext = std::path::Path::new(&name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    out.push(DirEntryJson {
+        is_dir: false,
+        size: meta.len(),
+        mtime_ms: meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0),
+        name,
+        path,
+        is_hidden: false,
+        ext,
+    });
+}
+
+/// 递归统计目录大小 / 文件数 / 目录数
 #[derive(Serialize)]
 pub(crate) struct RecursiveStats {
     size: u64,
@@ -81,7 +166,6 @@ pub(crate) struct RecursiveStats {
     dirs: u64,
 }
 
-/// 递归统计目录大小 / 文件数 / 目录数
 pub(crate) fn recursive_stats(path: &str) -> Option<RecursiveStats> {
     let mut stats = RecursiveStats {
         size: 0,

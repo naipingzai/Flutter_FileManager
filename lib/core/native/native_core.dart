@@ -102,4 +102,8 @@ class NativeCore {
   /// 目录树遍历；失败返回 null
   static String? search(String root, {bool showHidden = false, int max = 2000}) =>
       _callString('fm_search', [root, showHidden ? '1' : '0', '$max']);
+
+  /// 首页最近文件扫描；失败返回 null
+  static String? scanRecents(String roots, {bool showHidden = false, int max = 100}) =>
+      _callString('fm_scan_recents', [roots, showHidden ? '1' : '0', '$max']);
 }

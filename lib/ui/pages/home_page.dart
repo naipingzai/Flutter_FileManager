@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -9,6 +10,7 @@ import '../../core/models.dart';
 import '../../core/file_info_service.dart';
 import '../../core/file_service.dart';
 import '../../core/file_types.dart';
+import '../../core/native/native_core.dart';
 import '../../core/platform_paths.dart';
 import '../file_tiles.dart';
 import '../page_nav.dart';
@@ -855,7 +857,29 @@ Future<List<Map<String, dynamic>>> _scanRecentsInIsolate(
   List<String> roots,
   bool showHidden,
   int maxItems,
-) {
+) async {
+  // 功能核心层（Rust）优先
+  final nativeJson = NativeCore.scanRecents(
+    roots.join(';'),
+    showHidden: showHidden,
+    max: maxItems,
+  );
+  if (nativeJson != null) {
+    try {
+      final raw = jsonDecode(nativeJson) as List;
+      return raw
+          .map((e) => {
+                'name': e['name'],
+                'path': e['path'],
+                'isDirectory': false,
+                'size': e['size'],
+                'modified': e['mtime_ms'],
+                'isHidden': e['is_hidden'],
+                'extension': e['ext'],
+              })
+          .toList();
+    } catch (_) {}
+  }
   return Isolate.run(() => _scanRecentsSync(roots, showHidden, maxItems));
 }
 
