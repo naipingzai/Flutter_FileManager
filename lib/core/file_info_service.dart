@@ -5,9 +5,13 @@ import 'dart:isolate';
 import 'package:crypto/crypto.dart';
 import 'package:image/image.dart' as img;
 
+import 'native/native_core.dart';
+
 /// 文件属性增强：递归统计、哈希、图片尺寸、音视频元数据
 class FileInfoService {
   FileInfoService._();
+
+  static final _native = NativeCore();
 
   static final Map<String, ({DateTime at, _Stats stats})> _statsCache = {};
   static const _statsTtl = Duration(minutes: 10);
@@ -39,6 +43,8 @@ class FileInfoService {
   }
 
   static Future<String> hashFile(String path, String algorithm) async {
+    final native = _native.hashFile(path, algorithm);
+    if (native != null) return native;
     return Isolate.run(() => _hashSync(path, algorithm));
   }
 

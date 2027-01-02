@@ -49,6 +49,27 @@ jobs:
           channel: stable
           cache: true
 
+      - name: 安装 Rust 工具链
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: 缓存 Rust 编译
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/filemanager_core
+
+      - name: 安装 cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: 编译 Rust 核心库 (arm64)
+        working-directory: native/filemanager_core
+        run: |
+          cargo ndk -t arm64-v8a build --release
+          mkdir -p ../../android/app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/libfilemanager_core.so \
+             ../../android/app/src/main/jniLibs/arm64-v8a/
+
       - run: flutter pub get
 
       - run: flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
