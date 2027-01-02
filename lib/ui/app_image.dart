@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/file_types.dart';
-import '../core/image_service.dart';
+import '../platform/image_service.dart';
 
 /// 通用图片显示：直接栅格走 Image.file，SVG 走 flutter_svg，
 /// HEIC / TIFF / ICO 等由 ImageService 解码为 PNG 后再显示

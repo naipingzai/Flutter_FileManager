@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import 'models.dart';
+import '../state/models.dart';
 
 class Storage {
   Storage._(this.rootDir);

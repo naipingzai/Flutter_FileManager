@@ -6,8 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../core/file_types.dart';
-import '../core/models.dart';
-import '../core/thumb_service.dart';
+import '../state/models.dart';
+import '../platform/thumb_service.dart';
 import 'app_image.dart';
 import 'file_visual.dart';
 import 'glass.dart';

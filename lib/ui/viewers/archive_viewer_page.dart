@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/file_service.dart';
-import '../../core/models.dart';
+import '../../state/models.dart';
 import '../operation_progress.dart';
 import '../pages/paste_target_page.dart';
 import '../popups/anchored_popup.dart';

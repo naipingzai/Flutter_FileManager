@@ -52,3 +52,4 @@ app.*.map.json
 
 # 本地编辑器配置
 /.vscode/
+libfilemanager_core.a

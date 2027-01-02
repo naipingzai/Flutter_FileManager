@@ -7,9 +7,9 @@ import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
 
 import 'file_types.dart';
-import 'models.dart';
-import 'native/native_core.dart';
-import 'operation_history.dart';
+import '../state/models.dart';
+import '../core/native/native_core.dart';
+import '../state/operation_history.dart';
 import 'name_sort.dart';
 
 enum ConflictAction { rename, overwrite, skip }

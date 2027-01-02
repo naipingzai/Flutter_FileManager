@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../core/app_state.dart';
-import '../core/media_playback.dart';
+import '../state/app_state.dart';
+import '../platform/media_playback.dart';
 import 'glass.dart';
 
 /// 液态玻璃风格视频控制条：时间进度条、媒体切换、播放控制、倍速/循环/字幕与引擎切换（原生/MPV）

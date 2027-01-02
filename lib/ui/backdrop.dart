@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import '../core/app_state.dart';
+import '../state/app_state.dart';
 import 'theme.dart';
 
 /// 动态取色：提取背景显示内容（背景图 / 背景色）的平均色，

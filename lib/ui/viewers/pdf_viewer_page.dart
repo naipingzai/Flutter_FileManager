@@ -2,9 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../../core/app_state.dart';
-import '../../core/models.dart';
-import '../../core/pdf_service.dart';
+import '../../state/app_state.dart';
+import '../../state/models.dart';
+import '../../platform/pdf_service.dart';
 import '../popups/anchored_popup.dart';
 import '../widgets.dart';
 

@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
-import 'core/app_state.dart';
-import 'core/platform_paths.dart';
+import 'state/app_state.dart';
+import 'platform/platform_paths.dart';
 import 'ui/operation_progress.dart';
 import 'ui/pages/main_page.dart';
 import 'ui/theme.dart';

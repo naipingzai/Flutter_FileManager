@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
-import '../../core/app_state.dart';
+import '../../state/app_state.dart';
 import '../../core/file_service.dart';
 import '../../core/text_search_service.dart';
 import '../../core/text_file_service.dart';
-import '../../core/models.dart';
+import '../../state/models.dart';
 import '../popups/anchored_popup.dart';
 import '../popups/toast.dart';
 import '../operation_progress.dart';

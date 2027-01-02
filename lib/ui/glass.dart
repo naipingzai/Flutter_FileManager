@@ -3,7 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
-import '../core/app_state.dart';
+import '../state/app_state.dart';
 import 'backdrop.dart';
 
 const int kGlassTransparency = 72;

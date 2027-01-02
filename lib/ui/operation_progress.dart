@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../core/task_center.dart';
+import '../state/task_center.dart';
 import 'widgets.dart';
 
 class OperationProgressState {

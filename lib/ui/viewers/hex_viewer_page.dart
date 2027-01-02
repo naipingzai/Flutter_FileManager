@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../core/file_service.dart';
-import '../../core/models.dart';
+import '../../state/models.dart';
 import '../widgets.dart';
 
 /// 十六进制查看页：按行展示偏移、十六进制字节与 ASCII 字符

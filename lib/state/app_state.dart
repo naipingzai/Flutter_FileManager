@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
-import 'models.dart';
-import 'operation_history.dart';
-import 'platform_paths.dart';
-import 'storage.dart';
-import 'thumb_service.dart';
+import '../state/models.dart';
+import '../state/operation_history.dart';
+import '../platform/platform_paths.dart';
+import '../state/storage.dart';
+import '../platform/thumb_service.dart';
 
 class AppState extends ChangeNotifier {
   AppState._(this.storage, this.settings, this.locations, this.favorites);

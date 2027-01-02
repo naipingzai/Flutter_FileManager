@@ -8,12 +8,12 @@ import 'package:ffmpeg_kit_flutter_new/return_code.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
-import 'file_service.dart';
-import 'file_types.dart';
-import 'image_service.dart';
-import 'operation_history.dart';
-import 'models.dart';
-import 'native/native_core.dart';
+import '../core/file_service.dart';
+import '../core/file_types.dart';
+import '../platform/image_service.dart';
+import '../state/operation_history.dart';
+import '../state/models.dart';
+import '../core/native/native_core.dart';
 
 class ConversionException implements Exception {
   ConversionException(this.message);

@@ -4,10 +4,10 @@ import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 
-import '../../core/app_state.dart';
+import '../../state/app_state.dart';
 import '../../core/file_service.dart';
 import '../../core/file_types.dart';
-import '../../core/models.dart';
+import '../../state/models.dart';
 import '../../core/native/native_core.dart';
 import '../backdrop.dart';
 import '../file_tiles.dart';

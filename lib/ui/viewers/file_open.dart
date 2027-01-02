@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
-import '../../core/app_state.dart';
+import '../../state/app_state.dart';
 import '../../core/file_service.dart';
 import '../../core/file_types.dart';
 import '../../core/markdown_service.dart';
-import '../../core/models.dart';
+import '../../state/models.dart';
 import '../../core/pcm_service.dart';
 import '../operation_progress.dart';
 import '../popups/pcm_format_dialog.dart';

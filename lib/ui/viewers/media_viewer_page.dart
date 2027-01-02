@@ -3,10 +3,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../../core/app_state.dart';
+import '../../state/app_state.dart';
 import '../../core/file_info_service.dart';
-import '../../core/media_playback.dart';
-import '../../core/models.dart';
+import '../../platform/media_playback.dart';
+import '../../state/models.dart';
 import '../../core/pcm_service.dart';
 import '../backdrop.dart';
 import '../popups/toast.dart';

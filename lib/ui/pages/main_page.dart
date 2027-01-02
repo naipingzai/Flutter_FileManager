@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/app_state.dart';
+import '../../state/app_state.dart';
 import '../backdrop.dart';
 import '../page_nav.dart';
 import '../popups/anchored_popup.dart';

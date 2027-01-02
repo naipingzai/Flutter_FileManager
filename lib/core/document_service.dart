@@ -1,4 +1,4 @@
-import 'native/native_core.dart';
+import '../core/native/native_core.dart';
 
 class DocumentException implements Exception {
   DocumentException(this.message);

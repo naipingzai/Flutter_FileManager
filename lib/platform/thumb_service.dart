@@ -7,8 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
-import 'file_types.dart';
-import 'image_service.dart';
+import '../core/file_types.dart';
+import '../platform/image_service.dart';
 
 /// 视频封面缩略图：Android / iOS 用系统抽帧（原生 channel），桌面端回退 ffmpeg；
 /// 内存 + 磁盘（应用私有 thumbs 目录）双层缓存，重复浏览零开销

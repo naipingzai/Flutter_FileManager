@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/models.dart';
+import '../../state/models.dart';
 import '../widgets.dart';
 
 class ConvertSelection {

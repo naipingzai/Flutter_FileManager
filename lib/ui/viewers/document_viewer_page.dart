@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/document_service.dart';
-import '../../core/models.dart';
+import '../../state/models.dart';
 import '../popups/anchored_popup.dart';
 import '../popups/toast.dart';
 import '../widgets.dart';

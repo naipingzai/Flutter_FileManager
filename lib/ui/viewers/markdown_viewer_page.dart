@@ -12,7 +12,7 @@ import '../../core/file_service.dart';
 import '../../core/markdown_service.dart';
 import '../../core/text_search_service.dart';
 import '../../core/file_types.dart';
-import '../../core/models.dart';
+import '../../state/models.dart';
 import '../../core/text_file_service.dart';
 import '../app_image.dart';
 import '../popups/anchored_popup.dart';

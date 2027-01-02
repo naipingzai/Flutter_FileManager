@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
-import '../../core/app_state.dart';
-import '../../core/media_playback.dart';
-import '../../core/models.dart';
+import '../../state/app_state.dart';
+import '../../platform/media_playback.dart';
+import '../../state/models.dart';
 import '../app_image.dart';
 import '../backdrop.dart';
 import '../video_controls.dart';

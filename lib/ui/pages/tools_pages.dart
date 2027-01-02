@@ -4,10 +4,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
-import '../../core/app_state.dart';
+import '../../state/app_state.dart';
 import '../../core/file_service.dart';
-import '../../core/operation_history.dart';
-import '../../core/task_center.dart';
+import '../../state/operation_history.dart';
+import '../../state/task_center.dart';
 import '../../core/native/native_core.dart';
 import '../backdrop.dart';
 import '../operation_progress.dart';

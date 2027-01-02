@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
-import '../../core/app_state.dart';
-import '../../core/models.dart';
+import '../../state/app_state.dart';
+import '../../state/models.dart';
 import '../../core/native/native_core.dart';
 import '../file_tiles.dart';
 import '../page_nav.dart';

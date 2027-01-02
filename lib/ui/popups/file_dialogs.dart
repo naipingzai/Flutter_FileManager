@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/file_service.dart';
-import '../../core/models.dart';
+import '../../state/models.dart';
 import '../widgets.dart';
 
 /// 粘贴冲突处理弹窗：跳过 / 覆盖 / 自动重命名

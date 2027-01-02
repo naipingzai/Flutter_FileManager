@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/file_info_service.dart';
 import '../../core/file_service.dart';
-import '../../core/app_state.dart';
+import '../../state/app_state.dart';
 import '../../core/file_types.dart';
-import '../../core/models.dart';
+import '../../state/models.dart';
 import '../file_visual.dart';
 import '../widgets.dart';
 

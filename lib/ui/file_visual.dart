@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/file_types.dart';
-import '../core/models.dart';
+import '../state/models.dart';
 import 'glass.dart';
 import 'no_glass.dart';
 import 'theme.dart';

@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 
-import 'file_service.dart';
+import '../core/file_service.dart';
 
 /// iOS 数据导入：从系统相册与文件应用导入到应用沙盒内，
 /// 支持保留目录结构；导入后的数据可通过「文件」App 直接映射访问

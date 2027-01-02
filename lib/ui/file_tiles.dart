@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/file_service.dart';
-import '../core/models.dart';
+import '../state/models.dart';
 import 'file_visual.dart';
 import 'viewers/file_open.dart';
 import 'widgets.dart';

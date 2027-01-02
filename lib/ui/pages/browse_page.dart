@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
-import '../../core/app_state.dart';
-import '../../core/conversion_service.dart';
+import '../../state/app_state.dart';
+import '../../platform/conversion_service.dart';
 import '../../core/file_types.dart';
 import '../../core/file_service.dart';
-import '../../core/import_service.dart';
-import '../../core/models.dart';
+import '../../platform/import_service.dart';
+import '../../state/models.dart';
 import '../file_tiles.dart';
 import '../operation_progress.dart';
 import '../page_nav.dart';

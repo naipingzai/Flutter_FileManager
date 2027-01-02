@@ -1,7 +1,7 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/app_state.dart';
+import '../../state/app_state.dart';
 import '../../core/file_service.dart';
 import '../backdrop.dart';
 import '../operation_progress.dart';

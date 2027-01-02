@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
-import 'file_types.dart';
+import '../core/file_types.dart';
 
 /// 图片解码服务：Flutter 原生不支持的格式（HEIC / TIFF / ICO / PSD 等）
 /// 统一转为 PNG 字节用于显示；内存缓存避免重复解码

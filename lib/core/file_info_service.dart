@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'native/native_core.dart';
+import '../core/native/native_core.dart';
 
 /// 文件属性增强：递归统计、哈希、图片尺寸、音视频元数据（由 Rust 核心库实现）
 class FileInfoService {

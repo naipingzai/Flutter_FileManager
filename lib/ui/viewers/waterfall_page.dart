@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_state.dart';
+import '../../state/app_state.dart';
 import '../../core/file_service.dart';
 import '../operation_progress.dart';
-import '../../core/models.dart';
-import '../../core/thumb_service.dart';
+import '../../state/models.dart';
+import '../../platform/thumb_service.dart';
 import '../backdrop.dart';
 import '../file_visual.dart';
 import '../popups/toast.dart';
