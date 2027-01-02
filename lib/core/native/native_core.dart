@@ -103,6 +103,10 @@ class NativeCore {
   static String? docText(String path, String ext) =>
       _callString('fm_doc_text', [path, ext]);
 
+  /// 图片尺寸探测 JSON {width,height}；失败返回 null
+  static String? imageSize(String path, String ext) =>
+      _callString('fm_image_size', [path, ext]);
+
   /// 枚举目录内容；失败返回 null
   static String? listDir(String path, {bool showHidden = false}) =>
       _callString('fm_list_dir', [path, showHidden ? '1' : '0']);

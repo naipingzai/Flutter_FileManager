@@ -2,6 +2,7 @@
 //! 与 Dart 版 `_extractDocumentSync` 输出对齐。
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// 极简 XML 事件扫描
 enum XmlEv<'a> {
@@ -580,3 +581,181 @@ fn zip_entry_text(bytes: &[u8], name: &str) -> Option<String> {
     std::io::Read::read_to_string(&mut file, &mut data).ok()?;
     Some(data)
 }
+// ----------------------------- 旧版 Office / HTML / 二进制 -----------------------------
+
+fn html_to_text(xml: &str) -> String {
+    let mut out = String::new();
+    let bytes = xml.as_bytes();
+    let mut i = 0usize;
+    let mut in_tag = false;
+    while i < bytes.len() {
+        let c = xml[i..].chars().next().unwrap();
+        if c == '<' {
+            in_tag = true;
+            out.push(' ');
+        } else if c == '>' && in_tag {
+            in_tag = false;
+        } else if !in_tag {
+            out.push(c);
+        }
+        i += c.len_utf8();
+    }
+    normalize(decode_entities(&out))
+}
+
+/// 二进制文本抓取：UTF-16LE 段 + ASCII 段，去重后按行拼接
+fn binary_text(bytes: &[u8]) -> String {
+    let mut segments: Vec<String> = Vec::new();
+    // UTF-16LE
+    let mut buf = String::new();
+    let mut i = 0usize;
+    while i + 1 < bytes.len() {
+        let code = u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        let printable = code == 9
+            || code == 10
+            || code == 13
+            || (code >= 32 && code != 0xFFFE && code != 0xFFFF);
+        if printable {
+            buf.push(char::from_u32(code as u32).unwrap_or(' '));
+            i += 2;
+        } else {
+            let t = buf.trim().to_string();
+            if t.chars().count() >= 4 {
+                segments.push(t);
+            }
+            buf.clear();
+            i += 2;
+        }
+    }
+    let t = buf.trim().to_string();
+    if t.chars().count() >= 4 {
+        segments.push(t);
+    }
+    // ASCII
+    let mut ascii = String::new();
+    for &b in bytes {
+        if b == 9 || b == 10 || b == 13 || (32..127).contains(&b) {
+            ascii.push(b as char);
+        } else {
+            let t = ascii.trim().to_string();
+            if t.chars().count() >= 8 {
+                segments.push(t);
+            }
+            ascii.clear();
+        }
+    }
+    let t = ascii.trim().to_string();
+    if t.chars().count() >= 8 {
+        segments.push(t);
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    let mut lines: Vec<String> = Vec::new();
+    for item in &segments {
+        for line in item.split('\n') {
+            let clean = line.trim().to_string();
+            if clean.chars().count() >= 4
+                && clean.chars().count() < 500
+                && seen.insert(clean.clone())
+            {
+                lines.push(clean);
+            }
+        }
+    }
+    lines.join("\n")
+}
+
+fn libreoffice_convert(path: &str, ext: &str) -> Option<String> {
+    if !cfg!(any(target_os = "linux", target_os = "windows", target_os = "macos")) {
+        return None;
+    }
+    let temp = std::env::temp_dir().join(format!("fm_lo_{}", std::process::id()));
+    let out_dir = temp.join("out");
+    let profile = temp.join("profile");
+    let _ = std::fs::create_dir_all(&out_dir);
+    let _ = std::fs::create_dir_all(&profile);
+    let target = match ext {
+        "doc" => "txt:Text (encoded):UTF8",
+        "xls" => "xlsx",
+        _ => "pptx",
+    };
+    let args = [
+        "--headless".to_string(),
+        "--norestore".to_string(),
+        format!("-env:UserInstallation={}", profile.to_string_lossy()),
+        "--convert-to".to_string(),
+        target.to_string(),
+        "--outdir".to_string(),
+        out_dir.to_string_lossy().to_string(),
+        path.to_string(),
+    ];
+    let mut result = None;
+    for cmd in ["soffice", "libreoffice"] {
+        if let Ok(output) = std::process::Command::new(cmd).args(&args).output() {
+            if output.status.success() {
+                result = Some(());
+                break;
+            }
+        }
+    }
+    if result.is_none() {
+        let _ = std::fs::remove_dir_all(&temp);
+        return None;
+    }
+    let base = Path::new(path)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let converted = match ext {
+        "doc" => std::fs::read_to_string(out_dir.join(format!("{}.txt", base))).ok(),
+        "xls" => {
+            let xlsx = out_dir.join(format!("{}.xlsx", base));
+            std::fs::read(&xlsx).ok().and_then(|b| extract_xlsx(&b).ok())
+        }
+        _ => {
+            let pptx = out_dir.join(format!("{}.pptx", base));
+            std::fs::read(&pptx).ok().and_then(|b| extract_pptx(&b).ok())
+        }
+    };
+    let _ = std::fs::remove_dir_all(&temp);
+    converted.filter(|s| !s.trim().is_empty())
+}
+
+/// 旧版 Office（doc/xls/ppt）：rtf 伪装 / OOXML 伪装 / HTML / LibreOffice 转换 / 二进制抓取
+pub(crate) fn extract_legacy(bytes: &[u8], path: &str, ext: &str) -> Option<String> {
+    if bytes.len() >= 4 {
+        if bytes[..4].starts_with(b"{\\rt") {
+            return extract_rtf(bytes).ok();
+        }
+        if bytes[0] == 0x50 && bytes[1] == 0x4B {
+            // 实际为 OOXML 压缩包但扩展名为旧格式
+            if ext == "doc" {
+                if let Ok(text) = extract_docx(bytes) {
+                    return Some(text);
+                }
+            }
+            if ext == "xls" {
+                if let Ok(text) = extract_xlsx(bytes) {
+                    return Some(text);
+                }
+            }
+        }
+    }
+    let head_len = bytes.len().min(512);
+    let head = String::from_utf8_lossy(&bytes[..head_len])
+        .trim_start()
+        .to_lowercase();
+    if head.starts_with('<') {
+        let html = String::from_utf8_lossy(bytes).to_string();
+        return Some(html_to_text(&html));
+    }
+    if let Some(converted) = libreoffice_convert(path, ext) {
+        return Some(normalize(converted));
+    }
+    let fallback = binary_text(bytes);
+    if !fallback.trim().is_empty() {
+        return Some(normalize(fallback));
+    }
+    None
+}
+

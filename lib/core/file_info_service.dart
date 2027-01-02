@@ -61,6 +61,17 @@ class FileInfoService {
 
   static Future<({int width, int height})?> imageSize(
       String path, String ext) async {
+    // 功能核心层（Rust）优先：文件头解析，失败回退 Dart 全解码
+    final native = NativeCore.imageSize(path, ext);
+    if (native != null) {
+      try {
+        final m = jsonDecode(native) as Map;
+        return (
+          width: (m['width'] as num?)?.toInt() ?? 0,
+          height: (m['height'] as num?)?.toInt() ?? 0,
+        );
+      } catch (_) {}
+    }
     return Isolate.run(() => _imageSizeSync(path));
   }
 

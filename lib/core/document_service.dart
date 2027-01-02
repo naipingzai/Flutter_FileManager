@@ -24,7 +24,8 @@ class DocumentService {
     final normalized = ext.toLowerCase();
     // 功能核心层（Rust）优先：docx/xlsx/pptx/odf/rtf/epub
     const nativeFormats = {
-      'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'epub',
+      'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+      'odt', 'ods', 'odp', 'rtf', 'epub',
     };
     if (nativeFormats.contains(normalized)) {
       final native = NativeCore.docText(path, normalized);

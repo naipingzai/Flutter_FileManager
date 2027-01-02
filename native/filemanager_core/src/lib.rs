@@ -127,6 +127,13 @@ c_string_fn!(fm_ffmpeg, |args: *const c_char| -> Option<String> {
     result.ok()
 });
 
+// 图片尺寸探测，JSON：{width,height}
+c_string_fn!(fm_image_size, |path: *const c_char, ext: *const c_char| -> Option<String> {
+    let bytes = std::fs::read(&path).ok()?;
+    let (w, h) = fs::image_size(&bytes, &ext)?;
+    Some(serde_json::json!({ "width": w, "height": h }).to_string())
+});
+
 // 文档文本提取：ext 支持 doc/docx/xlsx/pptx/odt/ods/odp/rtf/epub
 // 返回纯文本；不支持或解析失败返回 null
 c_string_fn!(fm_doc_text, |path: *const c_char, ext: *const c_char| -> Option<String> {
@@ -139,6 +146,7 @@ c_string_fn!(fm_doc_text, |path: *const c_char, ext: *const c_char| -> Option<St
         "odt" | "ods" | "odp" => document::extract_odf(&bytes).ok()?,
         "rtf" => document::extract_rtf(&bytes).ok()?,
         "epub" => document::extract_epub(&bytes).ok()?,
+        "doc" | "xls" | "ppt" => document::extract_legacy(&bytes, &path, &ext)?,
         _ => return None,
     };
     Some(text)

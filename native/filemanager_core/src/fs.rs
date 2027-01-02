@@ -279,6 +279,94 @@ pub(crate) struct CleanupScan {
     trash_size: u64,
 }
 
+/// 图片尺寸探测（无第三方解码库）：PNG / JPEG / GIF / WebP / BMP 文件头解析
+pub(crate) fn image_size(bytes: &[u8], ext: &str) -> Option<(u32, u32)> {
+    match ext {
+        "png" => {
+            if bytes.len() < 24 || &bytes[..8] != b"\x89PNG\r\n\x1a\n" {
+                return None;
+            }
+            let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+            let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+            Some((w, h))
+        }
+        "gif" => {
+            if bytes.len() < 10 || &bytes[..3] != b"GIF" {
+                return None;
+            }
+            let w = u16::from_le_bytes([bytes[6], bytes[7]]) as u32;
+            let h = u16::from_le_bytes([bytes[8], bytes[9]]) as u32;
+            Some((w, h))
+        }
+        "bmp" => {
+            if bytes.len() < 26 || bytes[0] != b'B' || bytes[1] != b'M' {
+                return None;
+            }
+            let w = u32::from_le_bytes([bytes[18], bytes[19], bytes[20], bytes[21]]);
+            let h = i32::from_le_bytes([bytes[22], bytes[23], bytes[24], bytes[25]]);
+            Some((w, h.unsigned_abs()))
+        }
+        "webp" => {
+            if bytes.len() < 30 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+                return None;
+            }
+            match &bytes[12..16] {
+                b"VP8X" => {
+                    let w = 1 + u32::from(bytes[24] as u32)
+                        + (u32::from(bytes[25]) << 8)
+                        + (u32::from(bytes[26]) << 16);
+                    let h = 1 + u32::from(bytes[27] as u32)
+                        + (u32::from(bytes[28]) << 8)
+                        + (u32::from(bytes[29]) << 16);
+                    Some((w, h))
+                }
+                b"VP8 " => {
+                    if &bytes[23..26] != b"\x9d\x01\x2a" {
+                        return None;
+                    }
+                    let w = u32::from(bytes[26] & 0x3F) | (u32::from(bytes[27]) << 8);
+                    let h = u32::from(bytes[28] & 0x3F) | (u32::from(bytes[29]) << 8);
+                    Some((w, h))
+                }
+                b"VP8L" => {
+                    let b = bytes[21] as u32 | ((bytes[22] as u32) << 8)
+                        | ((bytes[23] as u32) << 16) | ((bytes[24] as u32) << 24);
+                    let w = (b & 0x3FFF) + 1;
+                    let h = ((b >> 14) & 0x3FFF) + 1;
+                    Some((w, h))
+                }
+                _ => None,
+            }
+        }
+        "jpg" | "jpeg" => {
+            if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+                return None;
+            }
+            let mut i = 2usize;
+            while i + 9 < bytes.len() {
+                if bytes[i] != 0xFF {
+                    i += 1;
+                    continue;
+                }
+                let marker = bytes[i + 1];
+                if (0xC0..=0xCF).contains(&marker)
+                    && marker != 0xC4
+                    && marker != 0xC8
+                    && marker != 0xCC
+                {
+                    let h = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as u32;
+                    let w = u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]) as u32;
+                    return Some((w, h));
+                }
+                let len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
+                i += 2 + len;
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 fn collect_files(dir: &str, recursive: bool, skip_meta: bool) -> Vec<String> {
     let mut out = Vec::new();
     let path = std::path::Path::new(dir);
